@@ -1,0 +1,65 @@
+@ask-emil i want to reasses a dashboard for best UI/UX
+
+---
+
+@emil-design-eng
+
+---
+
+lets start by assesing the https://127.0.0.1:5173/dashboard/beginners-workshop
+
+---
+
+okay agreed fix those
+
+---
+
+do that
+
+---
+
+no imean check mobile and the sidebar as well
+
+---
+
+grand  an we   heck ghe rest of the scrrens as well under begineners workshops
+
+---
+
+yep fix all
+
+---
+
+yeah we can drop social consent given that the workshop view tell us that as it is important on the day
+
+---
+
+can we add text search for the cohorts in the workshop view? it can be client only the lists arent long, needs to preserve the filters
+
+---
+
+there is a tab opened why are you using anew one
+
+---
+
+go on
+
+---
+
+https://127.0.0.1:5173/dashboard/beginners-workshop
+
+---
+
+omg what are you triung to test
+
+---
+
+ah yeah there isnt any you'd need to seed it
+
+---
+
+Okay, commit and push
+
+---
+
+yes open a pr
