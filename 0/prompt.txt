@@ -1,0 +1,9 @@
+there just ben an error report in sentry can you check
+
+---
+
+use mcp
+
+---
+
+go
