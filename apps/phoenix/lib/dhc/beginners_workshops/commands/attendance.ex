@@ -63,10 +63,11 @@ defmodule Dhc.BeginnersWorkshops.Commands.Attendance do
   refuses a finalised workshop. The workshop records when, and who pressed
   Finish (nobody, for the pass).
 
-  `send_follow_ups` (`:system`, a sweep pass) queues "Follow-up" once to
-  every `attended` Intake from 10:00 Dublin the morning after
-  (`WorkshopPolicy.follow_up_at/1`; log occasion `follow_up`, unique per
-  Intake), so re-running it finds nothing owed.
+  Finish queues "Follow-up" to every `attended` Intake in its own
+  transaction. After the automatic pass, `send_follow_ups` (`:system`, a
+  sweep pass) queues it from 10:00 Dublin the morning after
+  (`WorkshopPolicy.follow_up_at/1`). Either way the log occasion is
+  `follow_up`, unique per Intake, so re-running finds nothing owed.
 
   ## Invitation handoff (ALE-392)
 
@@ -555,13 +556,30 @@ defmodule Dhc.BeginnersWorkshops.Commands.Attendance do
              intake |> finalise_intake(pass) |> count_passed(tally)
            end),
          :ok <- freeze_staff(pass.workshop),
-         {:ok, _workshop} <-
+         {:ok, workshop} <-
            transition(
              :workshop,
              pass.workshop,
              BeginnersWorkshop.finalise_changeset(pass.workshop, finaliser(by), pass.reading.now)
-           ) do
-      {:ok, tally}
+           ),
+         {:ok, follow_ups} <- follow_ups_on_finish(workshop, pass.reading) do
+      {:ok, Map.put(tally, :follow_ups, follow_ups)}
+    end
+  end
+
+  # Finish sends the Follow-up now (`WorkshopPolicy.follow_up_at/1` is the
+  # finalisation instant); the automatic pass leaves it to the morning
+  # sweep. Every attended Intake's entry and Intake were locked as open rows.
+  defp follow_ups_on_finish(workshop, reading) do
+    if WorkshopPolicy.follow_up_due?(workshop, reading) do
+      attended =
+        from(i in Intake, where: i.workshop_id == ^workshop.id and i.state == "attended")
+        |> Repo.all()
+
+      with {:ok, %{follow_ups: sent}} <- send_follow_ups_now(workshop, attended, reading),
+           do: {:ok, sent}
+    else
+      {:ok, 0}
     end
   end
 
@@ -654,14 +672,17 @@ defmodule Dhc.BeginnersWorkshops.Commands.Attendance do
     reading = Clock.read(clock)
 
     if WorkshopPolicy.follow_up_due?(workshop, reading),
-      do:
-        Enum.reduce_while(
-          intakes,
-          {:ok, %{outcome: :sent, follow_ups: 0}},
-          &follow_up(&1, &2, workshop, reading)
-        ),
+      do: send_follow_ups_now(workshop, intakes, reading),
       else: {:ok, %{outcome: :not_due}}
   end
+
+  defp send_follow_ups_now(workshop, intakes, reading),
+    do:
+      Enum.reduce_while(
+        intakes,
+        {:ok, %{outcome: :sent, follow_ups: 0}},
+        &follow_up(&1, &2, workshop, reading)
+      )
 
   defp follow_up(intake, {:ok, tally}, workshop, reading) do
     case follow_up_email(intake, workshop, reading) do

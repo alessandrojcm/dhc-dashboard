@@ -7,8 +7,10 @@ defmodule Dhc.BeginnersWorkshops.AttendanceFinalisationTest do
   `finalise_attendance` turn checked-in `paid` Intakes into `attended`
   (standing `attended`) and the rest into `no_show` (standing `removed`, no
   email), close any Intake still `contacted` by the Payment Cutoff rule,
-  close check-in and freeze the Staff list. `send_follow_ups` queues the
-  Follow-up once per attended Intake at 10:00 Dublin the morning after.
+  close check-in and freeze the Staff list. Finish queues the Follow-up to
+  every attended Intake at once; after the automatic finalisation
+  `send_follow_ups` queues it once per attended Intake at 10:00 Dublin the
+  morning after.
 
   The workshop under test is Saturday 24 October 2026 at 11:00 Dublin
   (IST, 10:00Z). Summer time ends at 02:00 on Sunday 25 October, so the end
@@ -107,18 +109,33 @@ defmodule Dhc.BeginnersWorkshops.AttendanceFinalisationTest do
       )
 
   describe "finish_workshop" do
-    test "checked-in people attend, the rest are no-shows, with no email", ctx do
+    test "checked-in people attend and get the Follow-up now, the rest are no-shows with no email",
+         ctx do
       check_in!(ctx, ctx.in_person)
       emails_before = length(all_enqueued(worker: Worker))
 
-      assert {:ok, %{outcome: :finalised, attended: 1, no_show: 1, lapsed: 0, returned: 0}} =
-               finish(ctx.assistant, ctx)
+      assert {:ok,
+              %{
+                outcome: :finalised,
+                attended: 1,
+                no_show: 1,
+                lapsed: 0,
+                returned: 0,
+                follow_ups: 1
+              }} = finish(ctx.assistant, ctx)
 
       assert %Intake{state: "attended", checked_in_at: %DateTime{}} = Repo.reload!(ctx.in_person)
       assert %Intake{state: "no_show"} = Repo.reload!(ctx.absent)
       assert %WaitlistEntry{status: "attended"} = entry(ctx.in_person)
       assert %WaitlistEntry{status: "removed", removed_at: %DateTime{}} = entry(ctx.absent)
-      assert length(all_enqueued(worker: Worker)) == emails_before
+      assert length(all_enqueued(worker: Worker)) == emails_before + 1
+
+      assert [%IntakeEmailLog{email_type: "follow_up", queued_at: @during}] =
+               follow_up_logs(ctx.in_person)
+
+      assert follow_up_logs(ctx.absent) == []
+      assert [%{args: %{"email" => email}}] = follow_up_jobs()
+      assert email == entry(ctx.in_person).email
 
       workshop = Repo.get!(BeginnersWorkshop, ctx.workshop.id)
       assert %{status: "finalised", finalised_at: @during} = workshop
@@ -275,9 +292,19 @@ defmodule Dhc.BeginnersWorkshops.AttendanceFinalisationTest do
   end
 
   describe "send_follow_ups" do
-    test "queues the Follow-up at 10:00 Dublin the morning after, to attended people only", ctx do
+    test "after a Finish, finds nothing more owed", ctx do
       check_in!(ctx, ctx.in_person)
-      assert {:ok, _} = finish(ctx.coach, ctx)
+      assert {:ok, %{follow_ups: 1}} = finish(ctx.coach, ctx)
+
+      assert {:ok, %{outcome: :sent, follow_ups: 0}} = follow_ups(ctx, @during)
+      assert {:ok, %{outcome: :sent, follow_ups: 0}} = follow_ups(ctx, @follow_up)
+      assert [_one] = follow_up_jobs()
+    end
+
+    test "after the automatic finalisation, queues the Follow-up at 10:00 Dublin the morning after, to attended people only",
+         ctx do
+      check_in!(ctx, ctx.in_person)
+      assert {:ok, %{outcome: :finalised, follow_ups: 0}} = finalise(ctx, @day_ended)
 
       assert {:ok, %{outcome: :not_due}} = follow_ups(ctx, DateTime.add(@follow_up, -1))
       assert follow_up_jobs() == []
@@ -321,7 +348,7 @@ defmodule Dhc.BeginnersWorkshops.AttendanceFinalisationTest do
       assert console.roster.seated == [] and console.roster.out == []
 
       assert %{at: @during, by: "Aoife Coach", follow_up_at: follow_up_at} = console.finalisation
-      assert DateTime.compare(follow_up_at, @follow_up) == :eq
+      assert DateTime.compare(follow_up_at, @during) == :eq
     end
 
     test "an automatic finalisation names nobody", ctx do

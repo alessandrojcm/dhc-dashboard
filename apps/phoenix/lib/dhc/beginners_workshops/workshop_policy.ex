@@ -19,7 +19,8 @@ defmodule Dhc.BeginnersWorkshops.WorkshopPolicy do
   # the minute, so no Batch can go out between 23:59 and midnight).
   @window_end_time ~T[23:59:59.999999]
   @check_in_lead_minutes 60
-  # The Follow-up goes out at 10:00 Dublin the morning after (ALE-391).
+  # The Follow-up after the automatic end-of-day finalisation goes out at
+  # 10:00 Dublin the morning after (ALE-391), not at midnight.
   @follow_up_time ~T[10:00:00]
   # A Seat Hold keeps a seat for 30 minutes of checkout (ALE-381).
   @hold_minutes 30
@@ -514,16 +515,21 @@ defmodule Dhc.BeginnersWorkshops.WorkshopPolicy do
   def finalisation_due?(%BeginnersWorkshop{}, _reading), do: false
 
   @doc """
-  When attended people get the Follow-up (story 99): 10:00 Dublin time the
-  morning after Attendance Finalisation. Finalisation always belongs to the
-  workshop date — Finish opens with check-in on that day, and the automatic
-  pass finalises at its end (its first sweep after midnight) — so the
-  morning after is the day after the workshop date.
+  When attended people get the Follow-up (story 99). Staff pressing Finish
+  sends it at that moment (`finalised_at`, inside the `finish_workshop`
+  transaction). The automatic pass finalises at the end of the workshop
+  date (its first sweep after midnight), so its Follow-up waits for 10:00
+  Dublin time the morning after — as does the estimate for a workshop not
+  finalised yet.
   """
   @spec follow_up_at(BeginnersWorkshop.t() | %{date: Date.t()}) :: DateTime.t()
+  def follow_up_at(%{finalised_by_principal_id: by, finalised_at: %DateTime{} = at})
+      when is_binary(by),
+      do: at
+
   def follow_up_at(%{date: date}), do: ClubCalendar.to_utc(Date.add(date, 1), @follow_up_time)
 
-  @doc "Whether the Follow-up is due at `reading`: the workshop is finalised and it is 10:00 the morning after or later."
+  @doc "Whether the Follow-up is due at `reading`: the workshop is finalised and `follow_up_at/1` has passed."
   @spec follow_up_due?(BeginnersWorkshop.t(), map()) :: boolean()
   def follow_up_due?(%BeginnersWorkshop{status: "finalised"} = workshop, reading),
     do: DateTime.compare(reading.now, follow_up_at(workshop)) != :lt
