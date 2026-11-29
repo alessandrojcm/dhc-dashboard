@@ -1,0 +1,68 @@
+{
+  "cli_version": "0.13.1",
+  "checkpoint_id": "01M8KDKWP4WYQJ6RP75RS259S5",
+  "session_id": "ses_deb389352ffet4FsyxhpslMRCV",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T10:29:07.567592Z",
+  "branch": "fix/staff-list-term-search",
+  "checkpoints_count": 2,
+  "save_step_count": 2,
+  "files_touched": [
+    "apps/phoenix/lib/dhc/waitlist.ex",
+    "apps/phoenix/test/dhc_web/controllers/waitlist_controller_test.exs",
+    "apps/web/src/lib/beginners-workshops/report.test.ts",
+    "apps/web/src/lib/beginners-workshops/report.ts",
+    "apps/web/src/lib/components/ui/skeleton/skeleton.svelte",
+    "apps/web/src/routes/dashboard/+layout.svelte",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/invitable-1280x900-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/invitable-360x640-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/invitable-390x844-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/invitable-768x700-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/invitable-populated-1280x900-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/invitable-populated-360x640-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/invitable-populated-390x844-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/invitable-populated-768x700-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/invitable-populated-scrolled-1280x900-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/invitable-populated-scrolled-390x844-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/invitable-scrolled-1280x900-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/invitable-scrolled-390x844-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/waitlist-1280x900-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/waitlist-360x640-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/waitlist-390x844-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/waitlist-768x700-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/waitlist-scrolled-1280x900-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/__screenshots__/section-layout.browser.test.ts/waitlist-scrolled-390x844-chromium-darwin.png",
+    "apps/web/src/routes/dashboard/beginners-workshop/beginners-workshop-report.browser.test.ts",
+    "apps/web/src/routes/dashboard/beginners-workshop/beginners-workshop-report.svelte",
+    "apps/web/src/routes/dashboard/beginners-workshop/waitlist-toggle.svelte",
+    "apps/web/src/routes/dashboard/beginners-workshop/workshop-analytics.svelte"
+  ],
+  "agent": "OpenCode",
+  "model": "opus",
+  "turn_id": "9641127f0014",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 72,
+    "cache_creation_tokens": 66621,
+    "cache_read_tokens": 3018638,
+    "output_tokens": 14543,
+    "api_call_count": 35
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}

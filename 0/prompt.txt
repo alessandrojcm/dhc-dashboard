@@ -1,0 +1,5 @@
+text search on the beginners workshop waitlist does not really work
+
+---
+
+fix those as well, push and open a pr
