@@ -80,9 +80,9 @@ config :dhc, :intake_reply_forward_to, "contact@dublinhemaclub.com"
 config :dhc, :resend_api_url, "https://api.resend.com"
 
 # ALE-414: Intake Replies is switched on — reply addresses are minted and the
-# Resend webhook records and forwards replies. Only `cant_make_date` acts (see
-# ReplyActions below); the money-moving intents stay off until they have enough
-# labelled replies.
+# Resend webhook records and forwards replies. Only `cant_make_date` and
+# `wants_to_join` act (see ReplyActions below); the money-moving intents stay
+# off until they have enough labelled replies.
 config :dhc, Dhc.BeginnersWorkshops.IntakeReplies, enabled: true
 
 # ALE-410: pin evaluation to a concrete Jev release so measured confidence
@@ -104,7 +104,10 @@ config :dhc, Dhc.BeginnersWorkshops.IntakeReplies.ReplyActions,
     "cant_make_date" => [enabled: true, threshold: 0.9],
     "leaving_waitlist" => [enabled: false, threshold: 0.9],
     "wants_refund" => [enabled: false, threshold: 0.9],
-    "link_problem" => [enabled: false, threshold: 0.9]
+    "link_problem" => [enabled: false, threshold: 0.9],
+    # The owner's decision: a Follow-up reply saying they want to join sends
+    # an Invitable adult's Invitation automatically.
+    "wants_to_join" => [enabled: true, threshold: 0.9]
   },
   money_back: [yes: 0.8, no: 0.2]
 

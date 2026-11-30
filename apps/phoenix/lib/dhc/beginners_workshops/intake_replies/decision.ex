@@ -19,7 +19,9 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.Decision do
     4. no new text (`ReplyText.extract/1` is `:empty`) — `needs_you` /
        `empty_reply`, Jev not called;
     5. no intent that could lead to a command for the person now
-       (`no_reply_action`), or none of those switched on
+       (`no_reply_action`, or on a Follow-up reply what stopped the
+       Invitation: `minor`, `no_coordinator`, `already_invited`, …;
+       `ReplyActions.unoffered_reason/1`), or none of those switched on
        (`reply_actions_off`) — Jev not called, so no reply text leaves
        Phoenix for nothing;
     6. classify (`Classifier.classify/3`) over the offered intents, and map
@@ -30,7 +32,9 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.Decision do
   answers) **before** it runs, so a retried job never classifies again;
   then the boundary decides: `:done` is `done`, `:already_done` or a
   refusal is `refused` with the reason. A retry that finds the Intake
-  history row naming this reply knows the action already ran. (A person
+  history row naming this reply, or the reply's `action_committed_at`
+  (stamped in the command's own transaction by the Invitation handoff,
+  which writes no history row), knows the action already ran. (A person
   command with no open Intake writes no history row; a retry after a crash
   between its commit and the row update finds it `already_done`.)
 
@@ -44,10 +48,21 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.Decision do
 
   import Ecto.Query
 
+  alias Dhc.Auth.Capabilities
   alias Dhc.BeginnersWorkshops
-  alias Dhc.BeginnersWorkshops.{CarriedFee, Intake, IntakeEvent, IntakeReply}
+
+  alias Dhc.BeginnersWorkshops.{
+    BeginnersWorkshop,
+    CarriedFee,
+    Intake,
+    IntakeEvent,
+    IntakeReply,
+    WorkshopPolicy
+  }
+
   alias Dhc.BeginnersWorkshops.IntakeReplies.{Classifier, ReplyActions, ReplyText}
   alias Dhc.Repo
+  alias Dhc.UserProfiles.UserProfile
 
   @automated_precedence ~w(auto_reply bulk junk)
 
@@ -106,7 +121,7 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.Decision do
 
     cond do
       offered == [] ->
-        reply |> record("needs_you", "no_reply_action") |> ok()
+        reply |> record("needs_you", ReplyActions.unoffered_reason(facts)) |> ok()
 
       not ReplyActions.any_enabled?(offered, config) ->
         reply |> record("needs_you", "reply_actions_off") |> ok()
@@ -170,9 +185,39 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.Decision do
         Repo.exists?(
           from(f in CarriedFee, where: f.waitlist_id == ^waitlist_id and f.status == "held")
         ),
-      standing: entry.status
+      standing: entry.status,
+      email_type: binding.email_type,
+      bound_intake: binding.intake && binding.intake.state,
+      minor: minor?(binding),
+      sole_coordinator: sole_coordinator?(binding)
     }
   end
+
+  # Under 18 on the answered email's workshop date, from the person's
+  # Waitlist profile.
+  defp minor?(%{intake: %Intake{workshop_id: workshop_id}, waitlist_id: waitlist_id}) do
+    from(p in UserProfile,
+      join: w in BeginnersWorkshop,
+      on: w.id == ^workshop_id,
+      where: p.waitlist_id == ^waitlist_id,
+      select: {p.date_of_birth, w.date},
+      limit: 1
+    )
+    |> Repo.one()
+    |> case do
+      {date_of_birth, date} -> WorkshopPolicy.minor?(date_of_birth, date)
+      nil -> false
+    end
+  end
+
+  defp minor?(_binding), do: false
+
+  # Only a reply to the Follow-up can lead to an Invitation, so only then is
+  # the coordinator looked up.
+  defp sole_coordinator?(%{email_type: "follow_up"}),
+    do: match?([_one], Capabilities.beginners_coordinator_principal_ids())
+
+  defp sole_coordinator?(_binding), do: false
 
   # ── Acting ──────────────────────────────────────────────────────
 
@@ -181,6 +226,7 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.Decision do
     "defer" => {:intake, :defer},
     "cancel_with_refund" => {:intake, :cancel_with_refund},
     "resend_link" => {:intake, :resend_link},
+    "invite" => {:intake, :invite},
     "withdraw" => {:person, :withdraw},
     "refund_carried_fee" => {:person, :refund_carried_fee}
   }
@@ -188,13 +234,25 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.Decision do
   defp chosen(%IntakeReply{command: command}), do: Map.fetch!(@commands, command)
 
   # The Intake history row naming this reply, or the reply's own
-  # `action_committed_at` (a restore, which writes no history row), means an
+  # `action_committed_at` (a command that writes no history row, such as the
+  # Invitation handoff), means an
   # earlier attempt's Reply Action committed.
   defp act(reply, action, opts) do
     {outcome, reason} =
       if committed?(reply), do: {"done", nil}, else: reply |> run(action, opts) |> outcome()
 
     record(reply, outcome, reason)
+  end
+
+  # The Invitation handoff takes no attrs (`{:invite, workshop_id, intake_id}`).
+  defp run(%IntakeReply{id: id, reply_address: binding}, {:intake, :invite}, opts) do
+    intake = binding.intake
+
+    BeginnersWorkshops.execute(
+      {:intake_reply, id},
+      {:invite, intake.workshop_id, intake.id},
+      clock_opts(opts)
+    )
   end
 
   defp run(%IntakeReply{id: id, reply_address: binding}, {:intake, command}, opts) do

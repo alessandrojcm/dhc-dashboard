@@ -134,6 +134,67 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.ReplyActionsTest do
     end
   end
 
+  describe "wants to join" do
+    # An Invitable adult answering the Follow-up about their attended Intake.
+    @invitable %ReplyActions{
+      binding_open: false,
+      open_intake: nil,
+      held_fee: false,
+      standing: "attended",
+      email_type: "follow_up",
+      bound_intake: "attended",
+      minor: false,
+      sole_coordinator: true
+    }
+
+    test "an Invitable adult answering the Follow-up is invited, whatever the money" do
+      for money <- [:yes, :no, :unclear],
+          do:
+            assert(
+              {:ok, {:intake, :invite}} = ReplyActions.action("wants_to_join", money, @invitable)
+            )
+
+      assert ReplyActions.offered(@invitable) == ~w(wants_to_join)
+      assert ReplyActions.unoffered_reason(@invitable) == "no_reply_action"
+    end
+
+    test "anyone else is not invited, and is not offered joining" do
+      for {facts, reason} <- [
+            {%{@invitable | minor: true}, "minor"},
+            {%{@invitable | sole_coordinator: false}, "no_coordinator"},
+            {%{@invitable | email_type: "pre_workshop"}, "no_reply_action"},
+            {%{@invitable | standing: "invited"}, "already_invited"},
+            {%{@invitable | standing: "joined"}, "already_joined"},
+            {%{@invitable | standing: "removed"}, "not_invitable"},
+            {%{@invitable | bound_intake: "no_show"}, "not_attended"}
+          ] do
+        assert {:none, ^reason} = ReplyActions.action("wants_to_join", :unclear, facts)
+        refute "wants_to_join" in ReplyActions.offered(facts)
+      end
+    end
+
+    test "what stopped the Invitation reaches the coordinator when nothing is offered" do
+      assert ReplyActions.unoffered_reason(%{@invitable | minor: true}) == "minor"
+
+      assert ReplyActions.unoffered_reason(%{@invitable | sole_coordinator: false}) ==
+               "no_coordinator"
+
+      assert ReplyActions.unoffered_reason(%{@invitable | standing: "invited"}) ==
+               "already_invited"
+
+      # Only on a Follow-up reply about an attended Intake.
+      assert ReplyActions.unoffered_reason(%{@invitable | email_type: "pre_workshop"}) ==
+               "no_reply_action"
+
+      assert ReplyActions.unoffered_reason(@no_intake) == "no_reply_action"
+    end
+
+    test "joining is never offered on the other rows" do
+      for facts <- [@contacted, @paid, @fee_holder, @no_intake],
+          do: refute("wants_to_join" in ReplyActions.offered(facts))
+    end
+  end
+
   describe "decide/3" do
     @on %{
       intents: Map.new(ReplyActions.intents(), &{&1, %{enabled: true, threshold: 0.8}}),
@@ -191,11 +252,14 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.ReplyActionsTest do
   end
 
   describe "config/0" do
-    test "only cant_make_date is on by default; the money-moving intents stay off" do
+    test "only cant_make_date and wants_to_join are on; the money-moving intents stay off" do
       config = ReplyActions.config()
       assert Map.keys(config.intents) |> Enum.sort() == Enum.sort(ReplyActions.intents())
-      assert config.intents["cant_make_date"].enabled == true
-      assert config.intents["cant_make_date"].threshold == 0.9
+
+      for intent <- ~w(cant_make_date wants_to_join) do
+        assert config.intents[intent].enabled == true
+        assert config.intents[intent].threshold == 0.9
+      end
 
       for intent <- ~w(leaving_waitlist wants_refund link_problem) do
         refute config.intents[intent].enabled

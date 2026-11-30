@@ -14,7 +14,7 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.EvalTest do
     "something_else",
     "wants_refund"
   ]
-  @notice_intents ["leaving_waitlist", "something_else", "wants_refund"]
+  @follow_up_intents ["leaving_waitlist", "something_else", "wants_refund", "wants_to_join"]
 
   setup {Req.Test, :verify_on_exit!}
 
@@ -64,7 +64,8 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.EvalTest do
     # The quoted history was cut before Jev saw the second reply.
     assert_received {:offered, "I cannot attend,\nplease contact me next month", @action_intents}
     assert_received {:offered, "Please take me off the Waitlist", @action_intents}
-    assert_received {:offered, "I need to leave the list", @notice_intents}
+    # Joining is offered only on a reply to the Follow-up.
+    assert_received {:offered, "I need to leave the list", @follow_up_intents}
 
     assert report.total == 3
     assert report.empty_replies == 0
