@@ -50,7 +50,8 @@ export const INTAKE_EMAIL_TYPES = {
 		recipients: "Everyone still offered a place or confirmed to attend.",
 	},
 	follow_up: {
-		sentWhen: "At 10:00 the morning after attendance is confirmed.",
+		sentWhen:
+			"As soon as staff finish the workshop, or at 10:00 the next morning if attendance is confirmed automatically.",
 		recipients: "Everyone who attended.",
 	},
 	declined: {

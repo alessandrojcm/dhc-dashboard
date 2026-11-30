@@ -8,8 +8,10 @@ defmodule Dhc.BeginnersWorkshops.InvitationHandoffTest do
   console counts attended · invited · joined.
 
   The workshop is Saturday 24 October 2026 at 11:00 Dublin; people are
-  checked in during it and the workshop is finished at the door, so every
-  state comes from the real commands.
+  checked in during it and the workshop is finished at the door (which
+  sends the Follow-up at once) or finalised by the end-of-day pass (which
+  leaves it to the next morning), so every state comes from the real
+  commands.
   """
 
   use Dhc.DataCase, async: true
@@ -24,6 +26,8 @@ defmodule Dhc.BeginnersWorkshops.InvitationHandoffTest do
   alias Dhc.Waitlist.WaitlistEntry
 
   @during ~U[2026-10-24 10:30:00.000000Z]
+  # Midnight Dublin (IST) after the workshop: the automatic finalisation.
+  @day_ended ~U[2026-10-24 23:00:00.000000Z]
   # 10:00 Dublin the morning after (GMT after the clocks go back).
   @follow_up ~U[2026-10-25 10:00:00.000000Z]
 
@@ -39,7 +43,7 @@ defmodule Dhc.BeginnersWorkshops.InvitationHandoffTest do
     %{coordinator: coordinator, workshop: workshop, attended: attended, absent: absent}
   end
 
-  defp finalise!(ctx, checked_in) do
+  defp finalise!(ctx, checked_in, by \\ :finish) do
     for intake <- checked_in do
       {:ok, _} =
         BeginnersWorkshops.execute(
@@ -49,13 +53,22 @@ defmodule Dhc.BeginnersWorkshops.InvitationHandoffTest do
         )
     end
 
-    {:ok, %{outcome: :finalised}} =
+    {:ok, %{outcome: :finalised}} = finalise_by(by, ctx)
+
+    :ok
+  end
+
+  defp finalise_by(:finish, ctx),
+    do:
       BeginnersWorkshops.execute({:staff, ctx.coordinator}, {:finish_workshop, ctx.workshop.id},
         clock: clock(@during)
       )
 
-    :ok
-  end
+  defp finalise_by(:end_of_day, ctx),
+    do:
+      BeginnersWorkshops.execute(:system, {:finalise_attendance, ctx.workshop.id},
+        clock: clock(@day_ended)
+      )
 
   defp invite(actor, ctx, intake),
     do: BeginnersWorkshops.execute({:staff, actor}, {:invite, ctx.workshop.id, intake.id})
@@ -96,11 +109,6 @@ defmodule Dhc.BeginnersWorkshops.InvitationHandoffTest do
                |> Enum.filter(&(&1.args["transactional_id"] == "inviteMember"))
 
       assert args["email"] == invitation.email
-    end
-
-    test "does not wait for the Follow-up", ctx do
-      refute Repo.exists?(from(l in IntakeEmailLog, where: l.occasion == "follow_up"))
-      assert {:ok, _invited} = invite(ctx.coordinator, ctx, ctx.attended)
     end
 
     test "refuses a second Invitation for the same person", ctx do
@@ -233,9 +241,23 @@ defmodule Dhc.BeginnersWorkshops.InvitationHandoffTest do
     end
   end
 
+  test "invite does not wait for the Follow-up", ctx do
+    :ok = finalise!(ctx, [ctx.attended], :end_of_day)
+
+    refute Repo.exists?(from(l in IntakeEmailLog, where: l.occasion == "follow_up"))
+    assert {:ok, _invited} = invite(ctx.coordinator, ctx, ctx.attended)
+  end
+
   describe "the Invitable view" do
-    test "lists attended people with the workshop date and the Follow-up's status", ctx do
+    test "shows the Follow-up sent when the workshop was finished at the door", ctx do
       :ok = finalise!(ctx, [ctx.attended])
+
+      assert [%{follow_up: %{status: :sent, at: at}}] = BeginnersWorkshops.invitable()
+      assert DateTime.compare(at, @during) == :eq
+    end
+
+    test "lists attended people with the workshop date and the Follow-up's status", ctx do
+      :ok = finalise!(ctx, [ctx.attended], :end_of_day)
 
       assert [row] = BeginnersWorkshops.invitable()
       assert row.intake_id == ctx.attended.id

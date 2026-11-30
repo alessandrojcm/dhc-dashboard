@@ -513,10 +513,10 @@ describe("after Attendance Finalisation (ALE-391)", () => {
 	it("says who finalised it and the outcome", () => {
 		expect(nowCard(finalised())).toEqual({
 			title: "Attendance confirmed",
-			body: "Confirmed Sat 14 Nov, 20:05 by Aoife Coach. 2 attended · 1 did not attend. Attendees get a follow-up email at 10:00 the next morning. You can correct attendance or send membership invitations.",
+			body: "Confirmed Sat 14 Nov, 20:05 by Aoife Coach. 2 attended · 1 did not attend. Attendees were sent the follow-up email. You can correct attendance or send membership invitations.",
 		});
 		expect(nowCard(finalised(null)).body).toMatch(
-			/^Confirmed Sat 14 Nov, 20:05 automatically at the end of the day\. /,
+			/^Confirmed Sat 14 Nov, 20:05 automatically at the end of the day\. .*Attendees get a follow-up email at 10:00 the next morning\./,
 		);
 	});
 

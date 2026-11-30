@@ -114,7 +114,7 @@ export function consoleTimeline(
 		label: "Follow-up email",
 		when: finalisation
 			? formatDublinInstant(finalisation.followUpAt)
-			: "10:00 the next morning",
+			: "When you finish the workshop, or 10:00 the next morning",
 		state: followUpDone ? "done" : finalised ? "next" : pending(false),
 	});
 	if (cancelled) steps.push({ label: "Cancelled", state: "done" });
@@ -227,7 +227,11 @@ export function nowCard(view: BeginnersWorkshopConsole): NowCard {
 									: "automatically at the end of the day"
 							}. `
 						: ""
-				}${workshop.seats.attended} attended · ${workshop.seats.noShow} did not attend. Attendees get a follow-up email at 10:00 the next morning. You can correct attendance or send membership invitations.`,
+				}${workshop.seats.attended} attended · ${workshop.seats.noShow} did not attend. ${
+					view.finalisation?.by
+						? "Attendees were sent the follow-up email."
+						: "Attendees get a follow-up email at 10:00 the next morning."
+				} You can correct attendance or send membership invitations.`,
 			};
 		case "cancelled":
 			return {

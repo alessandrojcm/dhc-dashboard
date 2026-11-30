@@ -101,7 +101,7 @@ defmodule DhcWeb.BeginnersWorkshopInvitationsControllerTest do
              "workshopId" => workshop_id,
              "workshopDate" => "2026-10-24",
              "firstName" => "Niamh",
-             "followUp" => %{"status" => "scheduled", "at" => "2026-10-25T10:00:00Z"}
+             "followUp" => %{"status" => "sent", "at" => "2026-10-24T10:30:00.000000Z"}
            } = row
 
     assert intake_id == ctx.attended.id
