@@ -30,9 +30,10 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies do
   (`{:alert_reply_waiting, resend_email_id}`) saying a reply is waiting in
   Resend.
 
-  ## Parking the feature
+  ## The switch
 
-  `enabled?/0` is the one switch, off by default (ALE-414). While it is off,
+  `enabled?/0` is the one switch (ALE-414). It defaults to off, and
+  `config/config.exs` switches it on: the feature is live. While it is off,
   no reply address is minted, so Intake Emails keep the club's global contact
   address as Reply-To, and the Resend webhook acknowledges `email.received`
   without recording or forwarding anything. The two move together so a reply
@@ -64,7 +65,7 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies do
   @doc """
   Whether the Intake Replies feature is switched on, from
   `config :dhc, Dhc.BeginnersWorkshops.IntakeReplies`. Off unless configured
-  on: see "Parking the feature" above.
+  on: see "The switch" above.
   """
   @spec enabled?() :: boolean()
   def enabled?,

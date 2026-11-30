@@ -10,6 +10,18 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.ReplyActions do
   | `leaving_waitlist` | Withdrawal | money back → Withdrawal with refund, else coordinator | same as Paid | Withdrawal |
   | `wants_refund` | — | Cancel with refund | Refund the Carried Fee | — |
   | `link_problem` | Resend link | Resend link | — | — |
+  | `wants_to_join` | — | — | — | Invite, only as below |
+
+  `wants_to_join` (the person wants to become a Member) leads to their
+  Invitation only on a reply to the Follow-up (`email_type`
+  `follow_up`) whose Intake is `attended` (`bound_intake`), while their
+  standing is `attended` (they are Invitable), they were 18 or over on the
+  workshop date (`minor`) and there is exactly one active beginners
+  coordinator to issue it in the name of (`sole_coordinator`). Otherwise
+  the reason names what stopped it (`not_attended`, `already_invited`,
+  `already_joined`, `not_invitable`, `minor`, `no_coordinator`), and
+  `unoffered_reason/1` carries it to the coordinator when nothing else is
+  on offer. The money answer plays no part.
 
   Money errs towards what can be undone: unclear money on "can't make it"
   is a Deferral, and on "leaving" with money to settle the coordinator
@@ -33,21 +45,32 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.ReplyActions do
       person's open Intake;
     * `open_intake` — the state of the person's open Intake, if any;
     * `held_fee` — the person holds a `held` Carried Fee;
-    * `standing` — their Waitlist status.
+    * `standing` — their Waitlist status;
+    * `email_type` — the answered Intake Email's type;
+    * `bound_intake` — the state of the Intake the answered email was
+      about, open or not (`nil` for a Waitlist-tab notice);
+    * `minor` — they were under 18 on that Intake's workshop date;
+    * `sole_coordinator` — exactly one active Principal holds the
+      `beginners_coordinator` role.
   """
   @type t :: %__MODULE__{
           binding_open: boolean(),
           open_intake: String.t() | nil,
           held_fee: boolean(),
-          standing: String.t() | nil
+          standing: String.t() | nil,
+          email_type: String.t() | nil,
+          bound_intake: String.t() | nil,
+          minor: boolean(),
+          sole_coordinator: boolean()
         }
 
   @enforce_keys [:binding_open, :open_intake, :held_fee, :standing]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++
+              [email_type: nil, bound_intake: nil, minor: false, sole_coordinator: false]
 
   @type money :: :yes | :no | :unclear
   @type action ::
-          {:intake, :decline | :defer | :cancel_with_refund | :resend_link}
+          {:intake, :decline | :defer | :cancel_with_refund | :resend_link | :invite}
           | {:person, :withdraw | :refund_carried_fee}
   @type decision :: {:ok, action()} | {:none, reason :: String.t()}
 
@@ -58,7 +81,7 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.ReplyActions do
 
   # The intents that can lead to a command, in spec order (`something_else`
   # never does).
-  @intents ~w(cant_make_date leaving_waitlist wants_refund link_problem)
+  @intents ~w(cant_make_date leaving_waitlist wants_refund link_problem wants_to_join)
 
   @default_threshold 0.9
   @default_money_back %{yes: 0.8, no: 0.2}
@@ -77,6 +100,21 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.ReplyActions do
       Enum.any?([:yes, :no, :unclear], &match?({:ok, _}, action(intent, &1, facts)))
     end)
   end
+
+  @doc """
+  Why nothing is on offer (`offered/1` is empty): what stopped an
+  Invitation on a reply to the Follow-up about an attended Intake (for
+  example `minor` or `no_coordinator`), else `no_reply_action`.
+  """
+  @spec unoffered_reason(t()) :: String.t()
+  def unoffered_reason(%__MODULE__{email_type: "follow_up", bound_intake: "attended"} = facts) do
+    case action("wants_to_join", :unclear, facts) do
+      {:none, reason} -> reason
+      {:ok, _action} -> "no_reply_action"
+    end
+  end
+
+  def unoffered_reason(%__MODULE__{}), do: "no_reply_action"
 
   @doc "Whether any of `intents` is switched on."
   @spec any_enabled?([String.t()], config()) :: boolean()
@@ -138,7 +176,27 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.ReplyActions do
     intake_action(facts, fn _open -> :resend_link end)
   end
 
+  def action("wants_to_join", _money, %__MODULE__{} = facts), do: invite(facts)
+
   def action(_intent, _money, %__MODULE__{}), do: {:none, "no_reply_action"}
+
+  # Joining: only an Invitable adult answering the Follow-up about their
+  # attended Intake, with one coordinator to send the Invitation from.
+  defp invite(%__MODULE__{email_type: email_type}) when email_type != "follow_up",
+    do: {:none, "no_reply_action"}
+
+  defp invite(%__MODULE__{bound_intake: state}) when state != "attended",
+    do: {:none, "not_attended"}
+
+  defp invite(%__MODULE__{standing: "invited"}), do: {:none, "already_invited"}
+  defp invite(%__MODULE__{standing: "joined"}), do: {:none, "already_joined"}
+
+  defp invite(%__MODULE__{standing: standing}) when standing != "attended",
+    do: {:none, "not_invitable"}
+
+  defp invite(%__MODULE__{minor: true}), do: {:none, "minor"}
+  defp invite(%__MODULE__{sole_coordinator: false}), do: {:none, "no_coordinator"}
+  defp invite(%__MODULE__{}), do: {:ok, {:intake, :invite}}
 
   # Leaving with money to settle: only a clear "money back" acts, since a
   # Reply Action never forfeits.

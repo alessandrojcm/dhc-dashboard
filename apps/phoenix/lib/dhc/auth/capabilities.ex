@@ -249,6 +249,16 @@ defmodule Dhc.Auth.Capabilities do
   @spec active_coach_principal_ids() :: [String.t()]
   def active_coach_principal_ids, do: active_principal_ids(@coaches, [])
 
+  @doc """
+  Active principals holding the `beginners_coordinator` role itself, the one
+  person a Reply Action's Invitation is issued in the name of (ALE-411's
+  `wants_to_join`). A role, not a capability, so widening a capability's
+  role set never changes who "the coordinator" is.
+  """
+  @spec beginners_coordinator_principal_ids() :: [String.t()]
+  def beginners_coordinator_principal_ids,
+    do: active_principal_ids(~w(beginners_coordinator), [])
+
   defp active_principal_ids(roles, opts) do
     except = Keyword.get(opts, :except)
 

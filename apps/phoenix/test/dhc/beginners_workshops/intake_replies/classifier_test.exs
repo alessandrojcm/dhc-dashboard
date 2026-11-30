@@ -117,6 +117,31 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.ClassifierTest do
       assert {:ok, %{intent: "something_else", money_back: 0.5}} =
                Classifier.classify("Thanks", "payment_refunded", allowed)
     end
+
+    test "only the Follow-up offers joining, described as membership and nothing less" do
+      allowed = Classifier.allowed_intents_for_email_type("follow_up")
+      assert Enum.sort(allowed) == ["leaving_waitlist", "wants_refund", "wants_to_join"]
+      assert "wants_to_join" in Classifier.intents()
+
+      for type <- ~w(contact_pay payment_refunded pre_workshop),
+          do: refute("wants_to_join" in Classifier.allowed_intents_for_email_type(type))
+
+      Req.Test.expect(Dhc.TypeSafe, fn conn ->
+        {request, conn} = TypeSafeStub.request(conn)
+        description = get_in(request, ["questions", "intent", "criteria", "wants_to_join"])
+
+        assert description =~ "want to become a club Member or take up membership"
+        assert description =~ "even if they also ask a question"
+        assert description =~ "Not general thanks"
+        assert description =~ "another workshop"
+        assert description =~ "only a question"
+
+        Req.Test.json(conn, TypeSafeStub.answer(request, "wants_to_join", 0.95, 0.0))
+      end)
+
+      assert {:ok, %{intent: "wants_to_join"}} =
+               Classifier.classify("Yes please, I'd love to join the club!", "follow_up", allowed)
+    end
   end
 
   describe "invalid input is refused before any request" do

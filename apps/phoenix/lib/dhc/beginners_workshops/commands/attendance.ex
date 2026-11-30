@@ -86,6 +86,14 @@ defmodule Dhc.BeginnersWorkshops.Commands.Attendance do
   gate it. Onboarding never calls back: deleting the Invitation returns the
   standing to `attended` on the Onboarding side (`Dhc.Invitations`).
 
+  The same path is the `wants_to_join` Reply Action, run as
+  `{:intake_reply, intake_reply_id}`: the Invitation is issued (and any
+  Onboarding refusal logged) in the name of the one active Principal with
+  the `beginners_coordinator` role (`:no_coordinator` when there are none or
+  several). Under the lock it also refuses a person under 18 on the workshop
+  date (`:minor`), and it stamps the reply's `action_committed_at` in the
+  same transaction, since the handoff writes no Intake history row.
+
   ## Cross-family calls
 
   The assignment-scoped re-check under the workshop lock (check-in,
@@ -123,6 +131,7 @@ defmodule Dhc.BeginnersWorkshops.Commands.Attendance do
     Intake,
     IntakeEmails,
     IntakePayment,
+    IntakeReply,
     StaffAssignment,
     WorkshopFacts,
     WorkshopPolicy
@@ -134,6 +143,7 @@ defmodule Dhc.BeginnersWorkshops.Commands.Attendance do
     Settlement
   }
 
+  alias Dhc.Auth.Capabilities
   alias Dhc.BeginnersWorkshops.IntakeEmails.{Occasion}
   alias Dhc.Onboarding
   alias Dhc.Repo
@@ -188,8 +198,25 @@ defmodule Dhc.BeginnersWorkshops.Commands.Attendance do
     end
   end
 
+  def run({:staff, principal_id}, {:invite, workshop_id, intake_id}, clock),
+    do: invite(workshop_id, intake_id, %{issuer: principal_id, reply_id: nil}, clock)
+
+  # A Reply Action: issued in the name of the one active beginners
+  # coordinator, or not at all.
+  def run({:intake_reply, reply_id}, {:invite, workshop_id, intake_id}, clock) do
+    case Capabilities.beginners_coordinator_principal_ids() do
+      [coordinator] ->
+        invite(workshop_id, intake_id, %{issuer: coordinator, reply_id: reply_id}, clock)
+
+      _none_or_several ->
+        {:error, :no_coordinator}
+    end
+  end
+
+  def run(_actor, _command, _clock), do: {:error, :unknown_command}
+
   # The clock only stamps the standing change, read inside the lock.
-  def run({:staff, principal_id}, {:invite, workshop_id, intake_id}, clock) do
+  defp invite(workshop_id, intake_id, %{issuer: issuer} = by, clock) do
     with {:ok, workshop_id} <- cast_id(workshop_id),
          {:ok, intake_id} <- cast_id(intake_id) do
       intake = from(i in Intake, where: i.id == ^intake_id and i.workshop_id == ^workshop_id)
@@ -206,15 +233,13 @@ defmodule Dhc.BeginnersWorkshops.Commands.Attendance do
               ),
             intake: required(intake)
           },
-          &invite_locked(&1, principal_id, Clock.read(clock).now)
+          &invite_locked(&1, by, Clock.read(clock).now)
         )
       end
       |> transact()
-      |> record_invite_refusal(principal_id)
+      |> record_invite_refusal(issuer)
     end
   end
-
-  def run(_actor, _command, _clock), do: {:error, :unknown_command}
 
   # ── check_in / undo_check_in ────────────────────────────────────
 
@@ -706,13 +731,15 @@ defmodule Dhc.BeginnersWorkshops.Commands.Attendance do
 
   # The Follow-up does not gate an Invitation (story 107): attendance being
   # final is enough.
-  defp invite_locked(%{workshop: workshop, waitlist_entry: entry, intake: intake}, actor_id, now) do
+  defp invite_locked(%{workshop: workshop, waitlist_entry: entry, intake: intake}, by, now) do
     with :ok <- invite_finalised(workshop),
          :ok <- invite_attended(intake),
          {:ok, entry} <- invitable(entry),
          {:ok, invite} <- invite_details(entry),
-         {:ok, %{invitation_id: invitation_id}} <- issue_invitation(invite, entry, actor_id),
-         {:ok, entry} <- Waitlist.change_standing(entry.id, "invited", now: now) do
+         :ok <- reply_invites_adult(by, invite, workshop),
+         {:ok, %{invitation_id: invitation_id}} <- issue_invitation(invite, entry, by.issuer),
+         {:ok, entry} <- Waitlist.change_standing(entry.id, "invited", now: now),
+         :ok <- stamp_reply_committed(by, now) do
       {:ok,
        %{
          intake_id: intake.id,
@@ -729,6 +756,30 @@ defmodule Dhc.BeginnersWorkshops.Commands.Attendance do
 
   defp invite_attended(%Intake{state: "attended"}), do: :ok
   defp invite_attended(%Intake{}), do: {:error, :not_attended}
+
+  # A Reply Action never invites a minor: the coordinator decides, with the
+  # Guardian in mind. Staff may.
+  defp reply_invites_adult(%{reply_id: nil}, _invite, _workshop), do: :ok
+
+  defp reply_invites_adult(_by, %{"dateOfBirth" => date_of_birth}, workshop) do
+    if WorkshopPolicy.minor?(date_of_birth, workshop.date),
+      do: {:error, :minor},
+      else: :ok
+  end
+
+  # The handoff writes no Intake history row, so a Reply Action records
+  # that it committed on the reply itself, in this transaction: a retried
+  # job then knows it ran (`IntakeReplies.Decision`).
+  defp stamp_reply_committed(%{reply_id: nil}, _now), do: :ok
+
+  defp stamp_reply_committed(%{reply_id: reply_id}, now) do
+    with {:ok, _reply} <-
+           IntakeReply
+           |> Repo.get!(reply_id)
+           |> IntakeReply.action_committed_changeset(now)
+           |> persist(),
+         do: :ok
+  end
 
   # An anonymised person has no entry, and nobody to invite.
   defp invitable(nil), do: {:error, :person_not_found}

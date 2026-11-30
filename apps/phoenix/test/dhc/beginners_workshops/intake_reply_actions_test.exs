@@ -34,7 +34,9 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplyActionsTest do
     WorkshopConsole
   }
 
+  alias Dhc.Auth.UserRole
   alias Dhc.BeginnersWorkshops.IntakeReplies.ReplyActions
+  alias Dhc.Invitations.Invitation
   alias Dhc.BeginnersWorkshops.Workers.ReplyWorker
   alias Dhc.Repo
   alias Dhc.ResendReceivingStub
@@ -416,6 +418,181 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplyActionsTest do
       assert forward!(id).subject =~ "[Done: Link resent]"
       assert notices(intake) == sent
       refute_received {:jev, _second_request}
+    end
+  end
+
+  describe "wants to join" do
+    # Saturday 17 October 2026, 11:00 Dublin; checked in at 11:30 and
+    # finished at the door, so the person is Invitable and sent the
+    # Follow-up.
+    @during ~U[2026-10-17 10:30:00.000000Z]
+
+    defp attended!(c, opts \\ []) do
+      workshop = scheduled_fixture(c, %{"date" => "2026-10-17", "start_time" => "11:00"})
+      intake = paid_person_fixture!(workshop.id, Keyword.put_new(opts, :first_name, "Niamh"))
+
+      for command <- [{:check_in, workshop.id, intake.id}, {:finish_workshop, workshop.id}],
+          do:
+            assert(
+              {:ok, _} =
+                BeginnersWorkshops.execute({:staff, c}, command, clock: Clock.fixed(@during))
+            )
+
+      intake = Repo.reload!(intake)
+      assert %Intake{state: "attended"} = intake
+      person = person(intake)
+      assert %WaitlistEntry{status: "attended"} = person
+      %{workshop: workshop, intake: intake, person: person}
+    end
+
+    defp invitations(person),
+      do: Repo.all(from(i in Invitation, where: i.waitlist_id == ^person.id))
+
+    defp drop_coordinator_role!(principal_id),
+      do:
+        Repo.delete_all(
+          from(r in UserRole,
+            where: r.principal_id == ^principal_id and r.role == "beginners_coordinator"
+          )
+        )
+
+    test "a Follow-up reply saying they want to join sends their Invitation", %{coordinator: c} do
+      %{intake: intake, person: person} = attended!(c)
+
+      id =
+        reply!(person, intake, "follow_up", "Yes, I'd love to join! Is there a student price?")
+
+      jev("wants_to_join")
+
+      email = forward!(id)
+      assert email.subject =~ "[Done: Invited]"
+      assert email.html_body =~ "their membership Invitation was sent"
+      assert offered() == ~w(something_else wants_to_join)
+
+      # In the coordinator's name; the person gets only the Invitation email.
+      assert [%Invitation{status: "pending", created_by_principal_id: ^c}] = invitations(person)
+      assert %WaitlistEntry{status: "invited"} = Repo.reload!(person)
+
+      assert %IntakeReply{outcome: "done", command: "invite", action_committed_at: %DateTime{}} =
+               row(id)
+
+      # The handoff writes no Intake history row; the reply records it.
+      refute Enum.any?(events(intake), &(&1.command == "invite"))
+    end
+
+    test "a retried job finds the Invitation committed and does not invite again",
+         %{coordinator: c} do
+      %{intake: intake, person: person} = attended!(c)
+      id = reply!(person, intake, "follow_up", "I want to sign up as a member please.")
+      jev("wants_to_join")
+      _forward = forward!(id)
+      assert_received {:jev, _first_request}
+
+      # As if the job crashed after the Invitation committed.
+      Repo.update_all(from(r in IntakeReply, where: r.resend_email_id == ^id),
+        set: [outcome: "pending", decided_at: nil, forwarded_at: nil]
+      )
+
+      assert forward!(id).subject =~ "[Done: Invited]"
+      assert %IntakeReply{outcome: "done", outcome_reason: nil} = row(id)
+      assert [_one] = invitations(person)
+      refute_received {:jev, _second_request}
+    end
+
+    test "a minor is left to the coordinator and Jev is not called", %{coordinator: c} do
+      %{intake: intake, person: person} = attended!(c, date_of_birth: ~D[2010-01-01])
+      id = reply!(person, intake, "follow_up", "I'd love to join the club!")
+      jev("wants_to_join")
+
+      email = forward!(id)
+      assert email.subject =~ "[Needs you]"
+      assert email.html_body =~ "under 18 on the workshop date"
+      assert %IntakeReply{outcome: "needs_you", outcome_reason: "minor"} = row(id)
+      refute_received {:jev, _request}
+      assert invitations(person) == []
+      assert %WaitlistEntry{status: "attended"} = Repo.reload!(person)
+    end
+
+    test "without exactly one coordinator nothing is done", %{coordinator: c} do
+      %{intake: intake, person: person} = attended!(c)
+
+      # Two holders.
+      second = staff_fixture("beginners_coordinator")
+      id = reply!(person, intake, "follow_up", "I'd love to join the club!")
+      jev("wants_to_join")
+
+      email = forward!(id)
+      assert email.subject =~ "[Needs you]"
+      assert email.html_body =~ "not exactly one beginners coordinator"
+      assert %IntakeReply{outcome: "needs_you", outcome_reason: "no_coordinator"} = row(id)
+      refute_received {:jev, _request}
+
+      # None.
+      drop_coordinator_role!(c)
+      drop_coordinator_role!(second)
+      id = reply!(person, intake, "follow_up", "I'd love to join the club!")
+
+      assert forward!(id).subject =~ "[Needs you]"
+      assert %IntakeReply{outcome_reason: "no_coordinator"} = row(id)
+      assert invitations(person) == []
+    end
+
+    test "someone already invited is left to the coordinator", %{coordinator: c} do
+      %{workshop: workshop, intake: intake, person: person} = attended!(c)
+      assert {:ok, _} = execute({:staff, c}, {:invite, workshop.id, intake.id})
+
+      id = reply!(person, intake, "follow_up", "I'd love to join the club!")
+      jev("wants_to_join")
+
+      email = forward!(id)
+      assert email.subject =~ "[Needs you]"
+      assert email.html_body =~ "already been sent a membership Invitation"
+      assert %IntakeReply{outcome: "needs_you", outcome_reason: "already_invited"} = row(id)
+      assert [_one] = invitations(person)
+    end
+
+    test "joining is not offered on a reply to any other email", %{coordinator: c} do
+      %{intake: intake, person: person} = attended!(c)
+      id = reply!(person, intake, "pre_workshop", "I'd love to join the club!")
+      jev("wants_to_join")
+
+      assert forward!(id).subject =~ "[Needs you]"
+      assert %IntakeReply{outcome_reason: "no_reply_action"} = row(id)
+      refute_received {:jev, _request}
+      assert invitations(person) == []
+    end
+
+    test "through execute/3 the locked re-check decides", %{coordinator: c} do
+      %{workshop: workshop, intake: intake, person: person} = attended!(c)
+      reply = row(reply!(person, intake, "follow_up", "Hello"))
+      invite = {:invite, workshop.id, intake.id}
+
+      second = staff_fixture("beginners_coordinator")
+      assert {:error, :no_coordinator} = execute({:intake_reply, reply.id}, invite)
+      drop_coordinator_role!(second)
+
+      assert {:error, :forbidden} = execute({:intake_reply, Ecto.UUID.generate()}, invite)
+
+      assert {:ok, %{standing: "invited", invitation_id: invitation_id}} =
+               execute({:intake_reply, reply.id}, invite)
+
+      assert %Invitation{created_by_principal_id: ^c} = Repo.get!(Invitation, invitation_id)
+      assert %IntakeReply{action_committed_at: %DateTime{}} = Repo.reload!(reply)
+      assert {:error, :already_invited} = execute({:intake_reply, reply.id}, invite)
+    end
+
+    test "a minor is refused under the lock, while staff may still invite", %{coordinator: c} do
+      %{workshop: workshop, intake: intake, person: person} =
+        attended!(c, date_of_birth: ~D[2010-01-01])
+
+      reply = row(reply!(person, intake, "follow_up", "Hello"))
+      invite = {:invite, workshop.id, intake.id}
+
+      assert {:error, :minor} = execute({:intake_reply, reply.id}, invite)
+      assert %IntakeReply{action_committed_at: nil} = Repo.reload!(reply)
+      assert invitations(person) == []
+
+      assert {:ok, %{standing: "invited"}} = execute({:staff, c}, invite)
     end
   end
 

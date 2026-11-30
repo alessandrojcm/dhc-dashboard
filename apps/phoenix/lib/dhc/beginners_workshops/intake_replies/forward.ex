@@ -50,7 +50,10 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.Forward do
     "refund_carried_fee" =>
       {"Credit refunded", "Done by email reply: a refund of their workshop credit was requested."},
     "resend_link" =>
-      {"Link resent", "Done by email reply: their workshop place link was sent again."}
+      {"Link resent", "Done by email reply: their workshop place link was sent again."},
+    "invite" =>
+      {"Invited",
+       "Done by email reply: they said they want to join, so their membership Invitation was sent."}
   }
 
   # Why nothing was done, by recorded reason.
@@ -67,7 +70,23 @@ defmodule Dhc.BeginnersWorkshops.IntakeReplies.Forward do
     "classifier_failed" =>
       "Needs you: the reply could not be read automatically, so nothing was done.",
     "classifier_unavailable" =>
-      "Needs you: the reply could not be read automatically, so nothing was done."
+      "Needs you: the reply could not be read automatically, so nothing was done.",
+    # What stopped an Invitation from a reply to the Follow-up.
+    "minor" =>
+      "Needs you: they were under 18 on the workshop date, so no membership Invitation was sent automatically.",
+    "no_coordinator" =>
+      "Needs you: there is not exactly one beginners coordinator to send a membership Invitation from, so nothing was done.",
+    "already_invited" =>
+      "Needs you: they have already been sent a membership Invitation, so nothing was done.",
+    "already_joined" => "Needs you: they have already joined the club, so nothing was done.",
+    "not_invitable" =>
+      "Needs you: they cannot be sent a membership Invitation from the Waitlist now, so nothing was done.",
+    "not_attended" =>
+      "Needs you: their attendance at the workshop is no longer confirmed, so nothing was done.",
+    "email_has_pending_invitation" =>
+      "Needs you: their email already has a pending membership Invitation, so nothing was done.",
+    "email_is_principal" =>
+      "Needs you: their email already belongs to a club account, so nothing was done."
   }
 
   @needs_you_default "Needs you: nothing was done automatically."

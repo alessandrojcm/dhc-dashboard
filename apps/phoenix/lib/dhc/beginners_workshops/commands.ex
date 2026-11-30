@@ -42,9 +42,12 @@ defmodule Dhc.BeginnersWorkshops.Commands do
       `IntakeReplies.forward/2`. Authorized for exactly
       `@intake_reply_commands` (`decline`, `defer`, `cancel_with_refund`,
       `withdraw` with `refund: true` only, `refund_carried_fee`,
-      `resend_link`) and only for a recorded Intake Reply; it never reaches
+      `resend_link`, and `invite` as `{:invite, workshop_id, intake_id}`)
+      and only for a recorded Intake Reply; it never reaches
       `forfeit_carried_fee`. The boundary's locked policy re-check still
       decides, and the Intake history row names the reply, not a Principal.
+      The Invitation itself is issued in the name of the one active
+      beginners coordinator (`Commands.Attendance`).
 
   ## Clock
 
@@ -271,6 +274,8 @@ defmodule Dhc.BeginnersWorkshops.Commands do
           | :already_invited
           | :already_joined
           | :not_invitable
+          | :minor
+          | :no_coordinator
           | :incomplete_details
           | :intake_not_found
           | :invalid_note
@@ -386,7 +391,8 @@ defmodule Dhc.BeginnersWorkshops.Commands do
     :cancel_with_refund,
     :withdraw,
     :refund_carried_fee,
-    :resend_link
+    :resend_link,
+    :invite
   ]
 
   # Stripe-driven commands (webhooks and the success return).
