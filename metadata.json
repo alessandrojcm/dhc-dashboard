@@ -1,0 +1,54 @@
+{
+  "cli_version": "0.13.1",
+  "checkpoint_id": "01M8P7X4293EZ4RC4JRVHTP8NZ",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "AGENTS.md",
+    "apps/phoenix/config/config.exs",
+    "apps/phoenix/lib/dhc/auth/capabilities.ex",
+    "apps/phoenix/lib/dhc/beginners_workshops/commands.ex",
+    "apps/phoenix/lib/dhc/beginners_workshops/commands/attendance.ex",
+    "apps/phoenix/lib/dhc/beginners_workshops/intake_replies.ex",
+    "apps/phoenix/lib/dhc/beginners_workshops/intake_replies/classifier.ex",
+    "apps/phoenix/lib/dhc/beginners_workshops/intake_replies/decision.ex",
+    "apps/phoenix/lib/dhc/beginners_workshops/intake_replies/forward.ex",
+    "apps/phoenix/lib/dhc/beginners_workshops/intake_replies/reply_actions.ex",
+    "apps/phoenix/test/dhc/beginners_workshops/intake_replies/classifier_test.exs",
+    "apps/phoenix/test/dhc/beginners_workshops/intake_replies/eval_test.exs",
+    "apps/phoenix/test/dhc/beginners_workshops/intake_replies/reply_actions_test.exs",
+    "apps/phoenix/test/dhc/beginners_workshops/intake_reply_actions_test.exs",
+    "docs/agents/where-to-look.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 156,
+    "cache_creation_tokens": 174752,
+    "cache_read_tokens": 12220889,
+    "output_tokens": 36322,
+    "api_call_count": 77
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

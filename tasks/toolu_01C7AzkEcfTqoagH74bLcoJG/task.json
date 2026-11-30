@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01C7AzkEcfTqoagH74bLcoJG",
+  "agent_id": "ses_dd3f7ca01ffe1MpXaaIybIgnc3",
+  "subagent_type": "build",
+  "task_description": "Standards review axis",
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0
+  },
+  "started_at": "2026-11-30T10:37:45.338Z",
+  "completed_at": "2026-11-30T10:37:45.794303Z"
+}
