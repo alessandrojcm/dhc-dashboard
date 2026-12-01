@@ -1,0 +1,5 @@
+The follow up email for the beginner's workshop, can we have it be sent right when we click finish workshop instead of queuing it for the next day?
+
+---
+
+Okay cool, can you push and open a pr
