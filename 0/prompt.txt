@@ -1,0 +1,20 @@
+Let's close the loop on invitations for the Guinness workshop. So at the moment we send up a follow-up email and people reply that they want to join. I would like to add another action to the JEF classifier that will parse intent if the person wants to join the workshop and then that action should be called and will basically just call the invitations endpoint or basically will check if the person that's applied to the email has finished is invitable so that has finished the workshop and it will invite them. Does that make sense? @grill-with-docs
+
+---
+
+no it's not parked it's workin in prod atm
+q1 yes if the itnent matches and the person is invitable a coordinator doesnt really need to check
+q3 always the beginners_worksop coordianor
+q4 do nothing
+q5 is not parked is working atm
+
+agreed w/ rest
+
+---
+
+q7 yeah agreed i can provide with some example responses to run ane val
+agreed w/ rest
+
+---
+
+no just create a handoff
