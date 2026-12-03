@@ -4,7 +4,7 @@ import { Button } from "#lib/components/ui/button/index.js";
 import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
-import { ArrowLeft, Sparkles } from "@lucide/svelte";
+import { ArrowLeft, Zap } from "@lucide/svelte";
 
 const { data } = $props();
 
@@ -42,7 +42,7 @@ function handleSuccess() {
 
 	{#if data.isGenerated}
 		<Alert variant="default" class="border-secondary/60 bg-secondary/10">
-			<Sparkles aria-hidden="true" class="h-4 w-4 text-primary" />
+			<Zap aria-hidden="true" class="h-4 w-4 text-primary" />
 			<AlertDescription class="text-foreground">
 				<strong>Draft generated.</strong> Review the suggested details and make any
 				changes before creating the workshop.

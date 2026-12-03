@@ -8,7 +8,7 @@ import {
 } from "#lib/components/ui/toggle-group/index.js";
 import * as Dialog from "#lib/components/ui/dialog/index.js";
 import { Input } from "#lib/components/ui/input/index.js";
-import { Progress } from "#lib/components/ui/progress/index.js";
+import RegistrationMeter from "./registration-meter.svelte";
 import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 import type { WorkshopCalendarEvent } from "#lib/types.js";
 import type { WorkshopCalendarItem } from "@dhc/api-client";
@@ -80,15 +80,6 @@ const filteredWorkshops = $derived.by(() => {
 
 function hasEnded(workshop: WorkshopCalendarItem) {
 	return Date.parse(workshop.endDate) < Date.now();
-}
-
-function getCapacityPercentage(workshop: WorkshopCalendarItem) {
-	if (workshop.isAtCapacity) return 100;
-	if (!workshop.maxCapacity) return 0;
-	return Math.min(
-		100,
-		Math.round((workshop.registrationCount / workshop.maxCapacity) * 100),
-	);
 }
 
 function getStatusVariant(status: WorkshopCalendarItem["status"]) {
@@ -297,10 +288,11 @@ function clearFilters() {
 								</span>
 							</div>
 							{#if workshop.maxCapacity}
-								<Progress
-									value={getCapacityPercentage(workshop)}
+								<RegistrationMeter
+									capacity={workshop.maxCapacity}
+									confirmed={workshop.confirmedRegistrationCount}
+									pending={workshop.pendingRegistrationCount}
 									class="mt-3"
-									aria-label={`${registrationCount} of ${workshop.maxCapacity} places registered`}
 								/>
 							{/if}
 						{/if}

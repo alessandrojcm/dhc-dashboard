@@ -10,7 +10,7 @@ import {
 } from "#lib/components/ui/popover/index.js";
 import { createMutation } from "@tanstack/svelte-query";
 import { toast } from "svelte-sonner";
-import { Sparkles, LoaderCircle } from "@lucide/svelte";
+import { Zap, LoaderCircle } from "@lucide/svelte";
 import { generateWorkshop } from "../../../routes/dashboard/my-workshops/generate.remote";
 
 let prompt = $state("");
@@ -59,7 +59,7 @@ function handleKeydown(event: KeyboardEvent) {
 	<PopoverTrigger
 		class={`${buttonVariants({ variant: "outline" })} w-full sm:w-auto`}
 	>
-		<Sparkles aria-hidden="true" class="h-4 w-4" />
+		<Zap aria-hidden="true" class="h-4 w-4" />
 		Quick create
 	</PopoverTrigger>
 	<PopoverContent
@@ -116,7 +116,7 @@ function handleKeydown(event: KeyboardEvent) {
 								<LoaderCircle aria-hidden="true" class="h-3 w-3 animate-spin" />
 								Generating...
 							{:else}
-								<Sparkles aria-hidden="true" class="h-3 w-3" />
+								<Zap aria-hidden="true" class="h-3 w-3" />
 								Generate
 							{/if}
 						</Button>
