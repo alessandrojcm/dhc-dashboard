@@ -39,6 +39,7 @@ function workshop(
 		contactFromDate: "2026-10-09",
 		contactFromEditable: true,
 		paymentWindowDays: 7,
+		offerPronouns: [],
 		stage: "next_batch_due",
 		seats: {
 			capacity: 16,

@@ -174,7 +174,7 @@ defmodule Dhc.BeginnersWorkshops.Commands.Batches do
 
     if WorkshopPolicy.batch_due?(workshop, facts, Clock.read(clock)) do
       ids =
-        workshop.id
+        workshop
         |> BatchProposal.people(WorkshopPolicy.batch_size(workshop, facts))
         |> Enum.map(& &1.waitlist_id)
 
@@ -209,7 +209,7 @@ defmodule Dhc.BeginnersWorkshops.Commands.Batches do
   # workshop's Batch, a fast-track), no longer waiting, or overtaken by an
   # earlier priority makes the pass retry from a fresh proposal.
   defp still_the_proposal(entries, workshop, facts) do
-    live = BatchProposal.people(workshop.id, WorkshopPolicy.batch_size(workshop, facts))
+    live = BatchProposal.people(workshop, WorkshopPolicy.batch_size(workshop, facts))
     locked = Map.new(entries, &{&1.id, &1})
 
     if MapSet.new(live, & &1.waitlist_id) == MapSet.new(Map.keys(locked)) do
@@ -417,7 +417,7 @@ defmodule Dhc.BeginnersWorkshops.Commands.Batches do
   defp notify_nobody_waiting(workshop) do
     alert(
       "beginners-workshop:#{workshop.id}:nobody-waiting",
-      NotificationCopy.nobody_waiting(workshop.date)
+      NotificationCopy.nobody_waiting(workshop.date, workshop.offer_pronouns)
     )
   end
 end

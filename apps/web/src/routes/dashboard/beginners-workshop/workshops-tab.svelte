@@ -29,6 +29,7 @@ import {
 	formatCivilDate,
 	formatCivilTimeRange,
 } from "#lib/club-calendar.js";
+import { offerPronounsLabel } from "#lib/beginners-workshops/offer-pronouns.js";
 import WorkshopAlerts from "#lib/components/beginners-workshops/workshop-alerts.svelte";
 import { Badge } from "#lib/components/ui/badge/index.js";
 import { Button } from "#lib/components/ui/button/index.js";
@@ -97,6 +98,11 @@ function editStaff(workshop: BeginnersWorkshop) {
 				<Badge variant="outline" class={toneClass[stageTone(workshop.stage)]}
 					>{stageLabel(workshop.stage)}</Badge
 				>
+				{#if offerPronounsLabel(workshop.offerPronouns)}
+					<Badge variant="outline"
+						>Offers only to {offerPronounsLabel(workshop.offerPronouns)}</Badge
+					>
+				{/if}
 				<WorkshopAlerts alerts={workshop.alerts} />
 			</div>
 			<p class="text-sm text-muted-foreground">

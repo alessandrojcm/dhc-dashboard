@@ -19,6 +19,11 @@ defmodule Dhc.BeginnersWorkshops.Commands.Schedule do
   earlier cutoff ends an open Batch window with it. The attributes are the
   `Commands.command/0` typedoc's.
 
+  Both also take `offer_pronouns`, the pronoun sets automatic Batches may
+  offer to (`OfferPronouns`; empty, the default, means everyone). It may
+  change at any time before Attendance Finalisation and only affects Batches
+  sent afterwards.
+
   `pause_batches` / `resume_batches` stop and restart new Batches only.
 
   ## Destinations (ALE-441)
@@ -192,10 +197,11 @@ defmodule Dhc.BeginnersWorkshops.Commands.Schedule do
     contact_from: :date,
     payment_window_days: :integer,
     destination_text: :string,
-    destination_place_id: :string
+    destination_place_id: :string,
+    offer_pronouns: {:array, :string}
   }
 
-  @update_fields ~w(capacity fee_cents payment_cutoff_date payment_cutoff_time contact_from payment_window_days)a
+  @update_fields ~w(capacity fee_cents payment_cutoff_date payment_cutoff_time contact_from payment_window_days offer_pronouns)a
 
   @reschedule_fields ~w(venue date start_time end_time payment_cutoff_date payment_cutoff_time contact_from)a
 
@@ -358,6 +364,7 @@ defmodule Dhc.BeginnersWorkshops.Commands.Schedule do
              payment_window_days:
                Map.get(input, :payment_window_days) ||
                  WorkshopPolicy.default_payment_window_days(),
+             offer_pronouns: Map.get(input, :offer_pronouns) || [],
              scheduled_by_principal_id: principal_id
            })
            |> BeginnersWorkshop.schedule_changeset(now: reading.now)
@@ -390,7 +397,8 @@ defmodule Dhc.BeginnersWorkshops.Commands.Schedule do
       payment_cutoff_time:
         workshop.payment_cutoff |> ClubCalendar.time_on() |> Time.truncate(:second),
       contact_from: workshop.contact_from,
-      payment_window_days: workshop.payment_window_days
+      payment_window_days: workshop.payment_window_days,
+      offer_pronouns: workshop.offer_pronouns
     }
 
     input =
@@ -414,7 +422,8 @@ defmodule Dhc.BeginnersWorkshops.Commands.Schedule do
              fee_cents: next.fee_cents,
              payment_cutoff: cutoff,
              contact_from: next.contact_from,
-             payment_window_days: next.payment_window_days
+             payment_window_days: next.payment_window_days,
+             offer_pronouns: next.offer_pronouns || []
            })
            |> persist(),
          # An earlier cutoff ends an open Batch window with it, as a

@@ -16,13 +16,15 @@ defmodule Dhc.BeginnersWorkshops.BatchProposal do
   exactly what would be sent at that moment.
 
   Only people with a Waitlist profile are proposed: the contact email is
-  addressed by first name. Each person says whether they hold a `held`
+  addressed by first name. A workshop with `offer_pronouns` proposes only
+  people whose pronouns match one of those sets (`OfferPronouns`); everyone
+  else keeps their place in the queue for other workshops. Each person says whether they hold a `held`
   Carried Fee (`confirms`, ALE-388): they will be asked to confirm, not pay.
   """
 
   import Ecto.Query
 
-  alias Dhc.BeginnersWorkshops.{CarriedFee, Intake}
+  alias Dhc.BeginnersWorkshops.{BeginnersWorkshop, CarriedFee, Intake, OfferPronouns}
   alias Dhc.Repo
   alias Dhc.UserProfiles.UserProfile
   alias Dhc.Waitlist.WaitlistEntry
@@ -36,12 +38,13 @@ defmodule Dhc.BeginnersWorkshops.BatchProposal do
           confirms: boolean()
         }
 
-  @doc "The first `size` eligible people for `workshop_id`, in priority order."
-  @spec people(binary(), non_neg_integer()) :: [person()]
-  def people(_workshop_id, size) when is_integer(size) and size <= 0, do: []
+  @doc "The first `size` eligible people for `workshop`, in priority order."
+  @spec people(BeginnersWorkshop.t(), non_neg_integer()) :: [person()]
+  def people(%BeginnersWorkshop{}, size) when is_integer(size) and size <= 0, do: []
 
-  def people(workshop_id, size) when is_integer(size) do
-    eligible(workshop_id)
+  def people(%BeginnersWorkshop{} = workshop, size) when is_integer(size) do
+    workshop
+    |> eligible()
     |> limit(^size)
     |> select([e, p], %{
       waitlist_id: e.id,
@@ -60,7 +63,7 @@ defmodule Dhc.BeginnersWorkshops.BatchProposal do
     |> Repo.all()
   end
 
-  defp eligible(workshop_id) do
+  defp eligible(%BeginnersWorkshop{id: workshop_id, offer_pronouns: offer_pronouns}) do
     open = Intake.open_states()
 
     from(e in WaitlistEntry,
@@ -83,6 +86,25 @@ defmodule Dhc.BeginnersWorkshops.BatchProposal do
           )
         ),
       order_by: [asc: e.initial_registration_date, asc: e.id]
+    )
+    |> with_pronouns(offer_pronouns)
+  end
+
+  defp with_pronouns(query, []), do: query
+
+  # Pronouns are free text between slashes; any word that is a form of a
+  # chosen set matches, whatever its case or the spaces around a slash.
+  defp with_pronouns(query, sets) do
+    forms = OfferPronouns.forms(sets)
+
+    where(
+      query,
+      [_e, p],
+      fragment(
+        "regexp_split_to_array(lower(trim(?)), '\\s*/\\s*') && ?::text[]",
+        p.pronouns,
+        ^forms
+      )
     )
   end
 end

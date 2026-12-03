@@ -23,6 +23,7 @@ function workshop(overrides: Partial<BeginnersWorkshop>): BeginnersWorkshop {
 		contactFromDate: "2026-10-09",
 		contactFromEditable: true,
 		paymentWindowDays: 7,
+		offerPronouns: [],
 		stage: "next_batch_due",
 		seats: {
 			capacity: 16,
@@ -159,4 +160,18 @@ test("shows action tooltips when tabbing through the workshop list", async () =>
 			page.getByText("Places, fee and payment deadline", { exact: true }),
 		)
 		.not.toBeInTheDocument();
+});
+
+test("names a workshop's offer limit beside its stage", async () => {
+	const screen = await render(WorkshopsTab, {
+		candidates: [],
+		workshops: {
+			upcoming: [workshop({ offerPronouns: ["she", "they"] })],
+			past: [],
+		},
+	});
+
+	await expect
+		.element(screen.getByText("Offers only to she/her or they/them pronouns"))
+		.toBeVisible();
 });

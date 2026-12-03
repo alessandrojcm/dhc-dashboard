@@ -2,7 +2,8 @@
 	ALE-378: the Capacity / fee / cutoff dialog for one scheduled workshop.
 	Phoenix decides what may change (the cutoff before the start, the
 	contact-from date until Batch 1); `contactFromEditable` only hides a
-	field Phoenix would refuse.
+	field Phoenix would refuse. The offer limit (pronouns) applies to offer
+	rounds sent after it is saved; unticking every pronoun removes it.
 -->
 <script lang="ts">
 import type { BeginnersWorkshop } from "@dhc/api-client";
@@ -21,6 +22,8 @@ import {
 	formatCivilTimeRange,
 } from "#lib/club-calendar.js";
 import { workshopSettingsSchema } from "#lib/schemas/beginnersWorkshop.js";
+import OfferPronounsPicker from "#lib/components/beginners-workshops/offer-pronouns-picker.svelte";
+import type { OfferPronoun } from "#lib/beginners-workshops/offer-pronouns.js";
 import { updateWorkshopSettings } from "./workshops.remote";
 
 let {
@@ -30,6 +33,9 @@ let {
 
 const form = $derived(updateWorkshopSettings.for(workshop.id));
 let formError = $state<string | null>(null);
+// The dialog is mounted only while open, so it starts from the saved limit.
+// svelte-ignore state_referenced_locally
+let offerPronouns = $state<OfferPronoun[]>([...workshop.offerPronouns]);
 
 type DateKey = "paymentCutoffDate" | "contactFromDate";
 
@@ -161,6 +167,17 @@ function setDate(key: DateKey, value: DateValue | undefined) {
 					{/each}
 				</Field.Field>
 			{/if}
+
+			<div>
+				{#each offerPronouns as pronoun, at (pronoun)}
+					<input {...form.fields.offerPronouns[at].as("hidden", pronoun)} />
+				{/each}
+				<OfferPronounsPicker
+					idPrefix="settings"
+					bind:value={offerPronouns}
+					issues={form.fields.offerPronouns.issues() ?? []}
+				/>
+			</div>
 
 			{#if formError}
 				<p class="text-sm text-destructive" role="alert">{formError}</p>

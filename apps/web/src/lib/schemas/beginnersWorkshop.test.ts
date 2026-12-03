@@ -33,6 +33,7 @@ describe("scheduleWorkshopsSchema", () => {
 					date: "2026-12-05",
 					paymentCutoffDate: "2026-12-01",
 					contactFromDate: "2026-11-20",
+					offerPronouns: ["she", "they"],
 				},
 			],
 		});
@@ -43,6 +44,7 @@ describe("scheduleWorkshopsSchema", () => {
 					date: "2026-11-14",
 					paymentCutoffDate: undefined,
 					contactFromDate: undefined,
+					offerPronouns: [],
 					venue: "St. Andrew's Hall",
 					destinationText: null,
 					destinationPlaceId: null,
@@ -58,6 +60,7 @@ describe("scheduleWorkshopsSchema", () => {
 					date: "2026-12-05",
 					paymentCutoffDate: "2026-12-01",
 					contactFromDate: "2026-11-20",
+					offerPronouns: ["she", "they"],
 					venue: "St. Andrew's Hall",
 					destinationText: null,
 					destinationPlaceId: null,
@@ -119,6 +122,18 @@ describe("scheduleWorkshopsSchema", () => {
 		);
 	});
 
+	it("refuses a pronoun outside the offer list", () => {
+		const result = v.safeParse(scheduleWorkshopsSchema, {
+			...shared,
+			workshops: [{ date: "2026-11-14", offerPronouns: ["xe"] }],
+		});
+
+		expect(result.success).toBe(false);
+		expect(result.issues?.map((issue) => v.getDotPath(issue))).toContain(
+			"workshops.0.offerPronouns.0",
+		);
+	});
+
 	it("needs at least one date and at most 20", () => {
 		expect(
 			v.safeParse(scheduleWorkshopsSchema, { ...shared, workshops: [] })
@@ -154,8 +169,30 @@ describe("workshopSettingsSchema", () => {
 				paymentCutoffDate: "2026-11-11",
 				paymentCutoffTime: "18:30",
 				contactFromDate: undefined,
+				offerPronouns: [],
 			},
 		});
+	});
+
+	it("sends the ticked pronouns, and an empty list when none are ticked", () => {
+		const id = "6d9e6110-fc8c-4dcf-b64f-db21b20d5140";
+		const settings = {
+			id,
+			capacity: 24,
+			fee: 45,
+			paymentWindowDays: 5,
+			paymentCutoffDate: "2026-11-11",
+			paymentCutoffTime: "18:30",
+		};
+
+		expect(
+			v.parse(workshopSettingsSchema, { ...settings, offerPronouns: ["she"] })
+				.body.offerPronouns,
+		).toEqual(["she"]);
+		// None ticked renders no hidden input: the limit is removed, not kept.
+		expect(
+			v.parse(workshopSettingsSchema, settings).body.offerPronouns,
+		).toEqual([]);
 	});
 });
 

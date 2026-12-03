@@ -16,6 +16,8 @@ defmodule Dhc.BeginnersWorkshops.Commands.NotificationCopy do
 
   alias Dhc.BeginnersWorkshops.IntakeEmails.Values
 
+  @pronoun_labels %{"she" => "she/her", "he" => "he/him", "they" => "they/them"}
+
   @typedoc "What happened to a workshop credit whose refund failed, or `nil` for a payment refund."
   @type refund_follow_up :: nil | :credit_held | :credit_still_owed | :credit
 
@@ -36,11 +38,16 @@ defmodule Dhc.BeginnersWorkshops.Commands.NotificationCopy do
   end
 
   @doc false
-  @spec nobody_waiting(Date.t()) :: String.t()
-  def nobody_waiting(%Date{} = date) do
+  @spec nobody_waiting(Date.t(), [String.t()]) :: String.t()
+  def nobody_waiting(%Date{} = date, offer_pronouns \\ []) do
     "The Beginners' Workshop on #{Values.date(date)} has free places, " <>
-      "but nobody is left waiting on the Waitlist."
+      "but nobody#{pronoun_clause(offer_pronouns)} is left waiting on the Waitlist."
   end
+
+  defp pronoun_clause([]), do: ""
+
+  defp pronoun_clause(sets),
+    do: " with #{Enum.map_join(sets, " or ", &@pronoun_labels[&1])} pronouns"
 
   @doc """
   An Intake Reply that could not be forwarded to the club inbox (ALE-409).

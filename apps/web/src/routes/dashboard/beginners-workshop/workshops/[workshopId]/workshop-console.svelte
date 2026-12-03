@@ -61,6 +61,7 @@ import {
 	formatFee,
 	staffSummary,
 } from "#lib/beginners-workshops/presentation.js";
+import { offerPronounsLabel } from "#lib/beginners-workshops/offer-pronouns.js";
 import { rescheduleRecipients } from "#lib/beginners-workshops/reschedule.js";
 import { destinationLines, directionsHref } from "#lib/destinations.js";
 import { workshopScope } from "#lib/beginners-workshops/refunds/scope.js";
@@ -282,7 +283,11 @@ const attentionClass =
 					{scheduled ? nextBatchHeadline(next) : "No more automatic offers"}
 				</dd>
 				<dd class="text-sm text-muted-foreground">
-					Offers start {formatCivilDate(workshop.contactFromDate)}.
+					Offers start {formatCivilDate(
+						workshop.contactFromDate,
+					)}.{#if offerPronounsLabel(workshop.offerPronouns)}
+						Only people using {offerPronounsLabel(workshop.offerPronouns)} are offered
+						places automatically.{/if}
 				</dd>
 			</div>
 			<div class="space-y-2">
