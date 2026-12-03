@@ -94,7 +94,11 @@ defmodule DhcWeb.BeginnersWorkshopsControllerTest do
           "date" => Date.to_iso8601(Date.add(date, 7)),
           "contactFromDate" => Date.to_iso8601(contact_from)
         }),
-        item(%{"paymentWindowDays" => 3, "paymentCutoffTime" => "12:00"})
+        item(%{
+          "paymentWindowDays" => 3,
+          "paymentCutoffTime" => "12:00",
+          "offerPronouns" => ["they", "she"]
+        })
       ])
 
     assert %{
@@ -110,6 +114,7 @@ defmodule DhcWeb.BeginnersWorkshopsControllerTest do
              "contactFromDate" => contact_from_date,
              "contactFromEditable" => true,
              "paymentWindowDays" => 7,
+             "offerPronouns" => [],
              "stage" => "next_batch_due",
              "seats" => %{"capacity" => 16, "paid" => 0, "holds" => 0, "free" => 16},
              "alerts" => ["unstaffed"]
@@ -117,7 +122,12 @@ defmodule DhcWeb.BeginnersWorkshopsControllerTest do
 
     assert cutoff_date == Date.to_iso8601(Date.add(date, 4))
     assert contact_from_date == Date.to_iso8601(contact_from)
-    assert %{"paymentWindowDays" => 3, "paymentCutoffTime" => "12:00"} = second
+
+    assert %{
+             "paymentWindowDays" => 3,
+             "paymentCutoffTime" => "12:00",
+             "offerPronouns" => ["she", "they"]
+           } = second
 
     assert %{"data" => %{"upcoming" => upcoming, "past" => []}} =
              conn |> as_role("president") |> get("/api/beginners-workshops") |> json_response(200)
@@ -213,6 +223,15 @@ defmodule DhcWeb.BeginnersWorkshopsControllerTest do
              coordinator
              |> put(path, %{"capacity" => 20, "paymentWindowDays" => 5})
              |> json_response(200)
+
+    assert %{"data" => %{"offerPronouns" => ["she"], "capacity" => 20}} =
+             coordinator |> put(path, %{"offerPronouns" => ["she"]}) |> json_response(200)
+
+    assert %{"data" => %{"offerPronouns" => []}} =
+             coordinator |> put(path, %{"offerPronouns" => []}) |> json_response(200)
+
+    assert %{"errors" => %{"fields" => %{"offerPronouns" => [_]}}} =
+             coordinator |> put(path, %{"offerPronouns" => ["xe"]}) |> json_response(422)
 
     assert %{
              "errors" => %{

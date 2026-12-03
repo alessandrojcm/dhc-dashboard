@@ -283,6 +283,7 @@ defmodule DhcWeb.BeginnersWorkshopsJSON do
       contactFromDate: view.contact_from,
       contactFromEditable: view.contact_from_editable,
       paymentWindowDays: view.payment_window_days,
+      offerPronouns: view.offer_pronouns,
       stage: view.stage,
       seats: seats(view.seats),
       alerts: view.alerts,

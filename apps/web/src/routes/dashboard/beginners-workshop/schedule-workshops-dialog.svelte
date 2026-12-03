@@ -6,6 +6,8 @@
 	ALE-379: optional Staff, shared by every date.
 	ALE-441: the optional destination, shared by every date; each
 	scheduled workshop then owns its copy.
+	Each date may also limit its automatic offers to some pronouns (an
+	International Women's Day workshop in a season of ordinary ones).
 -->
 <script lang="ts">
 import type { BeginnersWorkshopStaffCandidate } from "@dhc/api-client";
@@ -24,6 +26,8 @@ import {
 	VENUE_MAX,
 } from "#lib/schemas/beginnersWorkshop.js";
 import DestinationInput from "#lib/components/destination-input.svelte";
+import OfferPronounsPicker from "#lib/components/beginners-workshops/offer-pronouns-picker.svelte";
+import type { OfferPronoun } from "#lib/beginners-workshops/offer-pronouns.js";
 import StaffPickers from "./staff-pickers.svelte";
 import WorkshopDialog from "#lib/components/beginners-workshops/workshop-dialog.svelte";
 import { scheduleWorkshops } from "./workshops.remote";
@@ -40,6 +44,9 @@ let dateCount = $state(1);
 let formError = $state<string | null>(null);
 let coach = $state("");
 let assistants = $state<string[]>([]);
+// One offer limit per date row, kept beside the rows so removing a row
+// takes its limit with it.
+let rowPronouns = $state<OfferPronoun[][]>([[]]);
 
 type DateKey = "date" | "paymentCutoffDate" | "contactFromDate";
 
@@ -53,12 +60,17 @@ function setDate(index: number, key: DateKey, value: DateValue | undefined) {
 }
 
 function addDate() {
-	if (dateCount < MAX_SCHEDULED_AT_ONCE) dateCount += 1;
+	if (dateCount < MAX_SCHEDULED_AT_ONCE) {
+		dateCount += 1;
+		rowPronouns.push([]);
+	}
 }
 
 function removeDate(index: number) {
 	const rows = fields.workshops.value() ?? [];
 	fields.workshops.set(rows.filter((_, row) => row !== index));
+	rowPronouns = rowPronouns.filter((_, row) => row !== index);
+	if (rowPronouns.length === 0) rowPronouns = [[]];
 	dateCount = Math.max(1, dateCount - 1);
 }
 
@@ -67,6 +79,7 @@ function reset() {
 	formError = null;
 	coach = "";
 	assistants = [];
+	rowPronouns = [[]];
 }
 </script>
 
@@ -232,6 +245,16 @@ function reset() {
 								<Field.Error>{issue.message}</Field.Error>
 							{/each}
 						</Field.Field>
+						<div class="sm:col-span-3">
+							{#each rowPronouns[index] ?? [] as pronoun, at (pronoun)}
+								<input {...row.offerPronouns[at].as("hidden", pronoun)} />
+							{/each}
+							<OfferPronounsPicker
+								idPrefix={`schedule-${index}`}
+								bind:value={rowPronouns[index]}
+								issues={row.offerPronouns.issues() ?? []}
+							/>
+						</div>
 					</div>
 				{/each}
 				{#each fields.workshops.issues() as issue (issue.message)}

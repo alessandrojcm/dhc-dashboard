@@ -197,3 +197,42 @@ test("ALE-442: a chosen Google place is shared by every date through its hidden 
 	// Google's text is shown in the input only: none of it is submitted.
 	expect(value("destination_text")).toBe("");
 });
+
+test("each date carries its own offer limit, removed with its row", async () => {
+	const { screen, form } = await openDialog();
+	const rows = screen.getByTestId("schedule-date-row");
+	const element = formElement(form.element());
+	const offered = (row: number) =>
+		[
+			...element.querySelectorAll<HTMLInputElement>(
+				`input[type="hidden"][name^="workshops[${row}].offerPronouns"]`,
+			),
+		].map((input) => input.value);
+
+	await userEvent.click(
+		screen.getByRole("button", { name: "Add another date" }),
+	);
+	await userEvent.click(
+		screen.getByRole("button", { name: "Add another date" }),
+	);
+	// Nothing ticked: every date offers to everyone.
+	expect(offered(0)).toEqual([]);
+
+	await userEvent.click(
+		rows.nth(2).getByRole("checkbox", { name: "they/them" }),
+	);
+	await userEvent.click(rows.nth(2).getByRole("checkbox", { name: "she/her" }));
+
+	expect(offered(0)).toEqual([]);
+	expect(offered(1)).toEqual([]);
+	expect(offered(2)).toEqual(["she", "they"]);
+
+	await userEvent.click(screen.getByRole("button", { name: "Remove date 2" }));
+	expect(offered(1)).toEqual(["she", "they"]);
+	await expect
+		.element(rows.nth(1).getByRole("checkbox", { name: "she/her" }))
+		.toBeChecked();
+	await expect
+		.element(rows.nth(0).getByRole("checkbox", { name: "she/her" }))
+		.not.toBeChecked();
+});

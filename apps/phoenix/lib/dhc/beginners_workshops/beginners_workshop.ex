@@ -18,6 +18,7 @@ defmodule Dhc.BeginnersWorkshops.BeginnersWorkshop do
   use Ecto.Schema
   import Ecto.Changeset
 
+  alias Dhc.BeginnersWorkshops.OfferPronouns
   alias Dhc.Destinations
 
   @primary_key {:id, :binary_id, autogenerate: true}
@@ -54,6 +55,9 @@ defmodule Dhc.BeginnersWorkshops.BeginnersWorkshop do
     field :payment_cutoff, :utc_datetime_usec
     field :contact_from, :date
     field :payment_window_days, :integer
+    # The pronoun sets automatic Batches may offer to (`OfferPronouns`);
+    # empty means everyone.
+    field :offer_pronouns, {:array, :string}, default: []
     field :scheduled_by_principal_id, :binary_id
     # ALE-380: who paused or resumed automatic Batches last, and when.
     field :batches_paused, :boolean, default: false
@@ -100,6 +104,7 @@ defmodule Dhc.BeginnersWorkshops.BeginnersWorkshop do
       :payment_cutoff,
       :contact_from,
       :payment_window_days,
+      :offer_pronouns,
       :scheduled_by_principal_id
       | Destinations.fields()
     ])
@@ -123,7 +128,14 @@ defmodule Dhc.BeginnersWorkshops.BeginnersWorkshop do
   @spec settings_changeset(t(), map()) :: Ecto.Changeset.t()
   def settings_changeset(%__MODULE__{} = workshop, attrs) do
     workshop
-    |> cast(attrs, [:capacity, :fee_cents, :payment_cutoff, :contact_from, :payment_window_days])
+    |> cast(attrs, [
+      :capacity,
+      :fee_cents,
+      :payment_cutoff,
+      :contact_from,
+      :payment_window_days,
+      :offer_pronouns
+    ])
     |> validate_required([
       :capacity,
       :fee_cents,
@@ -231,5 +243,8 @@ defmodule Dhc.BeginnersWorkshops.BeginnersWorkshop do
     |> validate_number(:fee_cents, greater_than: 0, less_than_or_equal_to: @fee_max_cents)
     |> validate_number(:payment_window_days, greater_than_or_equal_to: 1)
     |> validate_inclusion(:status, @statuses)
+    |> validate_subset(:offer_pronouns, OfferPronouns.values())
+    |> update_change(:offer_pronouns, &OfferPronouns.normalize/1)
+    |> check_constraint(:offer_pronouns, name: :beginners_workshops_offer_pronouns_check)
   end
 end

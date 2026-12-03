@@ -5,7 +5,7 @@ defmodule Dhc.BeginnersWorkshopFixtures do
 
   alias Dhc.Auth.UserRole
   alias Dhc.BeginnersWorkshops
-  alias Dhc.BeginnersWorkshops.{BeginnersWorkshop, Clock, Intake}
+  alias Dhc.BeginnersWorkshops.{BatchProposal, BeginnersWorkshop, Clock, Intake}
   alias Dhc.Repo
   alias Dhc.UserProfiles.UserProfile
   alias Dhc.Waitlist.WaitlistEntry
@@ -95,7 +95,8 @@ defmodule Dhc.BeginnersWorkshopFixtures do
   @doc """
   A Waitlist person with an inactive profile. `registered_at` sets the
   priority (`initial_registration_date`); options `first_name`,
-  `date_of_birth` and `status` (default `waiting`). Any other standing is
+  `date_of_birth`, `pronouns` (default `they/them`) and `status` (default
+  `waiting`). Any other standing is
   reached through `Dhc.Waitlist.change_standing/3` stamped at
   `registered_at`, never by writing the status.
   """
@@ -117,7 +118,7 @@ defmodule Dhc.BeginnersWorkshopFixtures do
       phone_number: "+353810000000",
       date_of_birth: Keyword.get(opts, :date_of_birth, ~D[1995-05-05]),
       gender: "non-binary",
-      pronouns: "they/them",
+      pronouns: Keyword.get(opts, :pronouns, "they/them"),
       is_active: false,
       social_media_consent: "no"
     })
@@ -195,6 +196,10 @@ defmodule Dhc.BeginnersWorkshopFixtures do
 
     {intake, token}
   end
+
+  @doc "The live Batch proposal for a scheduled workshop view (`BatchProposal.people/2`)."
+  def batch_proposal(%{id: id}, size),
+    do: BatchProposal.people(Repo.get!(BeginnersWorkshop, id), size)
 
   @doc "`count` waiting people registered a day apart, oldest first."
   def waiting_people_fixture(count, from \\ ~U[2025-01-01 12:00:00Z]) do

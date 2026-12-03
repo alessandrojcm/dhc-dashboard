@@ -141,10 +141,11 @@ defmodule Dhc.BeginnersWorkshops.Commands do
   `start_time`, `end_time`, `capacity`, `fee_cents`, and the optional
   `payment_cutoff_date`, `payment_cutoff_time` (Dublin civil; default the
   start time 3 days before), `contact_from` (default the Dublin day it is
-  scheduled) and `payment_window_days` (default 7), plus optional Staff.
+  scheduled), `payment_window_days` (default 7) and `offer_pronouns`
+  (default `[]`, everyone; see `OfferPronouns`), plus optional Staff.
   Update attributes are any of `capacity`, `fee_cents`,
   `payment_cutoff_date`, `payment_cutoff_time`, `contact_from`,
-  `payment_window_days`.
+  `payment_window_days`, `offer_pronouns`.
 
   Reschedule attributes include explicit `start_time` and `end_time`, plus
   optional `venue`, `date`, `payment_cutoff_date`, `payment_cutoff_time` and

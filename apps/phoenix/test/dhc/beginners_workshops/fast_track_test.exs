@@ -16,7 +16,7 @@ defmodule Dhc.BeginnersWorkshops.FastTrackTest do
   import Dhc.BeginnersWorkshopFixtures
 
   alias Dhc.BeginnersWorkshops
-  alias Dhc.BeginnersWorkshops.{BatchProposal, Clock, Intake, IntakeEmailLog}
+  alias Dhc.BeginnersWorkshops.{Clock, Intake, IntakeEmailLog}
   alias Dhc.BeginnersWorkshops.IntakeEmails.Template
   alias Dhc.Email.Worker
   alias Dhc.Repo
@@ -137,7 +137,7 @@ defmodule Dhc.BeginnersWorkshops.FastTrackTest do
                  clock: Clock.fixed(@now)
                )
 
-      assert BatchProposal.people(w.id, 5) == []
+      assert batch_proposal(w, 5) == []
 
       assert {:ok, [%{waitlist_id: candidate_id}]} =
                BeginnersWorkshops.fast_track_candidates(w.id, nil, clock: Clock.fixed(@now))
@@ -170,11 +170,11 @@ defmodule Dhc.BeginnersWorkshops.FastTrackTest do
 
     test "leaves the Batch proposal", %{coordinator: c, workshop: w} do
       person = waiting_person_fixture(~U[2025-01-01 12:00:00Z])
-      assert [%{waitlist_id: id}] = BatchProposal.people(w.id, 5)
+      assert [%{waitlist_id: id}] = batch_proposal(w, 5)
       assert id == person.id
 
       assert {:ok, _} = fast_track(c, w, {:waitlist_entry, person.id})
-      assert BatchProposal.people(w.id, 5) == []
+      assert batch_proposal(w, 5) == []
     end
   end
 

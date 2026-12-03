@@ -29,6 +29,7 @@ const workshop: BeginnersWorkshop = {
 	contactFromDate: "2026-10-20",
 	contactFromEditable: false,
 	paymentWindowDays: 7,
+	offerPronouns: [],
 	stage: "window_open",
 	seats: { capacity: 16, paid: 0, holds: 0, free: 16, attended: 0, noShow: 0 },
 	alerts: [],

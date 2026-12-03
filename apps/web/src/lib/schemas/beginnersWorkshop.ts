@@ -26,6 +26,7 @@ import {
 	ATTENDANCE_CORRECTIONS,
 	INTAKE_BUTTON_COMMANDS,
 } from "#lib/beginners-workshops/console.js";
+import { OFFER_PRONOUN_VALUES } from "#lib/beginners-workshops/offer-pronouns.js";
 import { destinationBody } from "#lib/destinations.js";
 import { waitlistRegistrationEntries } from "#lib/schemas/beginnersWaitlist.js";
 import {
@@ -54,6 +55,16 @@ const settingsEntries = {
 	fee: euroAmountInCents("Enter the fee in euro."),
 	paymentWindowDays: wholeNumber("The payment window is at least 1 day."),
 };
+
+/**
+ * The pronoun sets a workshop's automatic offers are limited to. The dialogs
+ * render one hidden input per ticked set, so none ticked arrives missing and
+ * means everyone.
+ */
+const offerPronouns = v.optional(
+	v.array(v.picklist(OFFER_PRONOUN_VALUES, "Pick pronouns from the list.")),
+	[],
+);
 
 /** ALE-379: one coach (optional) and any assistants, as Member picks. */
 const staffEntries = {
@@ -84,6 +95,7 @@ const scheduleEntries = {
 				contactFromDate: optionalCivilDate(
 					"Pick a valid date for offers to start.",
 				),
+				offerPronouns,
 			}),
 		),
 		v.minLength(1, "Add at least one date."),
@@ -98,7 +110,8 @@ const scheduleEntries = {
 /**
  * Schedule one or several workshops that share a venue, destination details
  * (ALE-441), start time, capacity, fee, window length and optional Staff;
- * each date may override its cutoff date and contact-from date. Every
+ * each date may override its cutoff date and contact-from date, and may
+ * limit its automatic offers to some pronouns. Every
  * workshop is sent its own copy of the destination.
  */
 export const scheduleWorkshopsSchema = v.pipe(
@@ -158,6 +171,7 @@ export const workshopSettingsSchema = v.pipe(
 		contactFromDate: optionalCivilDate(
 			"Pick a valid date for offers to start.",
 		),
+		offerPronouns,
 	}),
 	v.transform(({ id, fee, ...settings }) => ({
 		id,
