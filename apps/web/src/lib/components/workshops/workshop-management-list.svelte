@@ -149,7 +149,7 @@ function clearFilters() {
 					id="workshop-search"
 					bind:value={search}
 					placeholder="Search by title or location"
-					class="h-11 pl-10"
+					class="h-9 pl-10"
 					autocomplete="off"
 				/>
 			</div>
@@ -169,7 +169,7 @@ function clearFilters() {
 				{#each statusFilters as filter (filter.value)}
 					<ToggleGroupItem
 						value={filter.value}
-						class="min-h-11 flex-none rounded-lg border-l px-3.5 font-semibold shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-secondary data-[state=on]:bg-secondary data-[state=on]:text-secondary-foreground data-[state=on]:hover:bg-secondary/80"
+						class="h-9 flex-none rounded-lg border-l px-3 font-medium shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-secondary data-[state=on]:bg-secondary data-[state=on]:text-secondary-foreground data-[state=on]:hover:bg-secondary/80"
 					>
 						{filter.label}
 					</ToggleGroupItem>

@@ -349,13 +349,13 @@ const table = createSvelteTable(tableOptions);
 							t: Event & { currentTarget: EventTarget & HTMLInputElement },
 						) => waitlistUrl.setSearch(t.currentTarget.value)}
 						placeholder="Search for a person"
-						class="h-11 w-full pl-10 pr-11"
+						class="h-9 w-full pl-10 pr-10"
 					/>
 
 					{#if waitlistUrl.search !== ""}
 						<Button
 							variant="ghost"
-							size="icon"
+							size="icon-sm"
 							class="absolute right-0 top-0"
 							type="button"
 							aria-label="Clear search"
@@ -386,7 +386,7 @@ const table = createSvelteTable(tableOptions);
 					{#each WAITLIST_STANDINGS as standing (standing.value)}
 						<ToggleGroupItem
 							value={standing.value}
-							class="min-h-11 flex-none rounded-lg border-l px-3.5 font-semibold shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90 data-[state=on]:hover:text-primary-foreground"
+							class="h-9 flex-none rounded-lg border-l px-3 font-medium shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90 data-[state=on]:hover:text-primary-foreground"
 						>
 							{standing.label}
 						</ToggleGroupItem>
