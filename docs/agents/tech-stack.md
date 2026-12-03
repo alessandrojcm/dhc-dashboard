@@ -22,7 +22,7 @@
 The Supabase → Phoenix migration is complete (root `AGENTS.md`). Supabase Auth, Edge Functions, pgmq/pg_cron, Kysely and the Supabase JS client are gone; Postgres is owned and migrated by Ecto.
 
 - **Framework**: Phoenix 1.8.11, Bandit 1.12.5 (keep ≥ 1.12.5 — CVE-2026-74836 / CVE-2026-75484)
-- **Language**: Elixir 1.20.5, Erlang/OTP 29 (pinned in `.mise.toml`)
+- **Language**: Elixir 1.20.5 (OTP 29 build), Erlang/OTP 29.1.3 (pinned in `.mise.toml`)
 - **Database**: Ecto SQL 3.14 + Postgrex 0.22.4
 - **Background Jobs**: Oban 2.23
 - **Email transport**: Swoosh 1.27 behind `Dhc.Email.Mailer` (ADR 0021) — `Swoosh.Adapters.Resend` in prod, Mailpit over HTTP in dev, `Swoosh.Adapters.Test` in tests; `gen_smtp` is gone. See [commands.md](commands.md) for the dev workflow.
@@ -31,7 +31,7 @@ The Supabase → Phoenix migration is complete (root `AGENTS.md`). Supabase Auth
 - **Authentication**: Phoenix 1.8 generated authentication (`mix phx.gen.auth`) with Assent 0.3.1 for Discord OAuth; DHC-owned Postgres principals, identities, tokens, and sessions (`Dhc.Auth`). Inventory-operator eligibility (active profile + role) lives once in `Dhc.Auth` and is shared by `RequireSession` and loan notifications.
 - **Discord server REST**: Nostrum 0.10.4 behind `Dhc.Discord.Adapter`; the stable release is loaded as an included application and only its ratelimiter is supervised, avoiding a gateway connection in tokenless dev/test environments
 - **API Style**: JSON API via Phoenix controllers, spec-first with OpenAPI (ADR 0003; `mix gen.controllers` per slice)
-- **Error Tracking**: Sentry 13.4 via the `sentry` package and Finch; Hackney is test-only for Testcontainers
+- **Error Tracking**: Sentry 13.4 via the `sentry` package and Finch; Hackney 4 is test-only for Testcontainers
 - **Web Push**: `web_push_ex` builds RFC 8291/8292 requests, Req sends them behind the `WebPush.Sender` behaviour (ADR 0025)
 
 ## Tooling & Task Runner

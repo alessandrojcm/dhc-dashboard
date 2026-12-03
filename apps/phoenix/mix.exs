@@ -5,39 +5,12 @@ defmodule Dhc.MixProject do
     [
       app: :dhc,
       version: "0.1.0",
-      elixir: "~> 1.15",
+      elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       releases: [dhc: [include_erts: true]],
       aliases: aliases(),
       deps: deps(),
-      hex: [
-        # Hackney is test-only (Bypass and Testcontainers pull it in), and its
-        # advisories have no 1.x fixes: CVE-2026-47069/47071/47075/47076 and
-        # CVE-2026-115693 are fixed only in the 4.x line, while
-        # Testcontainers (2.4.0 included) still requires Hackney ~> 1.20.
-        # Keep these exceptions until Testcontainers supports Hackney 4, and
-        # re-check on every Testcontainers release. In tests Hackney talks to
-        # the local Docker socket over the Unix transport with default trust,
-        # never a proxy, never a custom CA, and no cross-scheme redirects, so
-        # these have no production exposure.
-        #
-        # CVE-2026-117678 (idna: punycode labels decoded before the 63-octet
-        # length check, super-linear CPU) is fixed only in idna 8.0.0. Unlike
-        # the Hackney ones it does reach production: Swoosh needs idna to
-        # encode recipient domains (`:idna.utf8_to_ascii/1`), and Swoosh
-        # 1.30+ accepts idna 8. The shared lockfile cannot resolve idna 8
-        # while test-only Hackney 1.x pins idna ~> 6.1.0, so it is ignored
-        # for the same reason, and goes with the Hackney exceptions.
-        ignore_advisories: [
-          "CVE-2026-117678",
-          "CVE-2026-47069",
-          "CVE-2026-47071",
-          "CVE-2026-47075",
-          "CVE-2026-47076",
-          "CVE-2026-115693"
-        ]
-      ],
       listeners: [Phoenix.CodeReloader]
     ]
   end
@@ -101,9 +74,10 @@ defmodule Dhc.MixProject do
       {:opentelemetry_bandit, "~> 0.3"},
       {:opentelemetry_ecto, "~> 1.2"},
       {:opentelemetry_logger_metadata, "~> 0.2"},
-      # Testcontainers requires Hackney 1.x for Docker Unix-socket transport.
-      # Keep it test-only so the unpatched line is excluded from production.
-      {:hackney, "~> 1.25", only: :test},
+      # Testcontainers' Docker Unix-socket transport. Hackney 4 fixes
+      # CVE-2026-47069/47071/47075/47076/115693 and lets idna resolve to 8.0
+      # (CVE-2026-117678). Keep it test-only; production HTTP is Req/Finch.
+      {:hackney, "~> 4.12", only: :test},
       {:finch, "~> 0.22.0"},
       # Mint is Finch's HTTP transport, transitive through the entry above.
       # Direct floor constraint because `mix deps.update` has no per-version
@@ -145,8 +119,9 @@ defmodule Dhc.MixProject do
       {:ssl_verify_fun, "~> 1.1.9"},
       # Email transport seam for transactional emails (ADR 0021). First-party
       # adapters per environment: Resend in prod, Mailpit over HTTP in dev,
-      # Swoosh.Adapters.Test in tests. Needs >= 1.26 for Swoosh.Adapters.Mailpit.
-      {:swoosh, "~> 1.26"},
+      # Swoosh.Adapters.Test in tests. 1.30 is the first release that accepts
+      # idna 8 (CVE-2026-117678; Swoosh encodes recipient domains with idna).
+      {:swoosh, "~> 1.30"},
       # ALE-299: RFC 8291 (aes128gcm) payload encryption + RFC 8292 VAPID for
       # Web Push. Deliberately a "build the request" library: it returns
       # endpoint/headers/body and Req (the sanctioned HTTP client) sends it.
@@ -172,7 +147,13 @@ defmodule Dhc.MixProject do
       # Testcontainers.Compose.ComposeEnvironment) landed in 2.3.x (PR #247).
       # See ADR 0006 for the lifecycle: test_helper.exs starts the db profile,
       # reads the dynamic port, then starts the app + runs migrations.
-      {:testcontainers, "~> 2.3", only: :test},
+      # Pinned to the merged Hackney 4 Unix-socket support (PR #280) because
+      # the latest Hex release (2.4.0) still requires Hackney ~> 1.20. Return
+      # to a Hex requirement once a release includes that commit.
+      {:testcontainers,
+       github: "testcontainers/testcontainers-elixir",
+       ref: "5ed40540001f20be31473cfdd62cbe398ee63540",
+       only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:ex_slop, "~> 0.1", only: [:dev, :test], runtime: false},
       # Reach: program dependence graph + architecture policy checks driven by
