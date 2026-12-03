@@ -17,6 +17,7 @@ defmodule Dhc.Stripe.AccountCapabilities do
           billie_payments: String.t() | nil,
           bizum_payments: String.t() | nil,
           blik_payments: String.t() | nil,
+          blik_recurring_payments: String.t() | nil,
           boleto_payments: String.t() | nil,
           card_issuing: String.t() | nil,
           card_payments: String.t() | nil,
@@ -49,6 +50,7 @@ defmodule Dhc.Stripe.AccountCapabilities do
           pay_by_bank_payments: String.t() | nil,
           payco_payments: String.t() | nil,
           paynow_payments: String.t() | nil,
+          paypay_payments: String.t() | nil,
           payto_payments: String.t() | nil,
           pix_payments: String.t() | nil,
           promptpay_payments: String.t() | nil,
@@ -58,6 +60,7 @@ defmodule Dhc.Stripe.AccountCapabilities do
           scalapay_payments: String.t() | nil,
           sepa_bank_transfer_payments: String.t() | nil,
           sepa_debit_payments: String.t() | nil,
+          sequra_payments: String.t() | nil,
           sofort_payments: String.t() | nil,
           sunbit_payments: String.t() | nil,
           swish_payments: String.t() | nil,
@@ -69,6 +72,7 @@ defmodule Dhc.Stripe.AccountCapabilities do
           upi_payments: String.t() | nil,
           us_bank_account_ach_payments: String.t() | nil,
           us_bank_transfer_payments: String.t() | nil,
+          wero_payments: String.t() | nil,
           zip_payments: String.t() | nil
         }
 
@@ -86,6 +90,7 @@ defmodule Dhc.Stripe.AccountCapabilities do
     :billie_payments,
     :bizum_payments,
     :blik_payments,
+    :blik_recurring_payments,
     :boleto_payments,
     :card_issuing,
     :card_payments,
@@ -118,6 +123,7 @@ defmodule Dhc.Stripe.AccountCapabilities do
     :pay_by_bank_payments,
     :payco_payments,
     :paynow_payments,
+    :paypay_payments,
     :payto_payments,
     :pix_payments,
     :promptpay_payments,
@@ -127,6 +133,7 @@ defmodule Dhc.Stripe.AccountCapabilities do
     :scalapay_payments,
     :sepa_bank_transfer_payments,
     :sepa_debit_payments,
+    :sequra_payments,
     :sofort_payments,
     :sunbit_payments,
     :swish_payments,
@@ -138,6 +145,7 @@ defmodule Dhc.Stripe.AccountCapabilities do
     :upi_payments,
     :us_bank_account_ach_payments,
     :us_bank_transfer_payments,
+    :wero_payments,
     :zip_payments
   ]
 
@@ -160,6 +168,7 @@ defmodule Dhc.Stripe.AccountCapabilities do
       billie_payments: {:enum, ["active", "inactive", "pending"]},
       bizum_payments: {:enum, ["active", "inactive", "pending"]},
       blik_payments: {:enum, ["active", "inactive", "pending"]},
+      blik_recurring_payments: {:enum, ["active", "inactive", "pending"]},
       boleto_payments: {:enum, ["active", "inactive", "pending"]},
       card_issuing: {:enum, ["active", "inactive", "pending"]},
       card_payments: {:enum, ["active", "inactive", "pending"]},
@@ -192,6 +201,7 @@ defmodule Dhc.Stripe.AccountCapabilities do
       pay_by_bank_payments: {:enum, ["active", "inactive", "pending"]},
       payco_payments: {:enum, ["active", "inactive", "pending"]},
       paynow_payments: {:enum, ["active", "inactive", "pending"]},
+      paypay_payments: {:enum, ["active", "inactive", "pending"]},
       payto_payments: {:enum, ["active", "inactive", "pending"]},
       pix_payments: {:enum, ["active", "inactive", "pending"]},
       promptpay_payments: {:enum, ["active", "inactive", "pending"]},
@@ -201,6 +211,7 @@ defmodule Dhc.Stripe.AccountCapabilities do
       scalapay_payments: {:enum, ["active", "inactive", "pending"]},
       sepa_bank_transfer_payments: {:enum, ["active", "inactive", "pending"]},
       sepa_debit_payments: {:enum, ["active", "inactive", "pending"]},
+      sequra_payments: {:enum, ["active", "inactive", "pending"]},
       sofort_payments: {:enum, ["active", "inactive", "pending"]},
       sunbit_payments: {:enum, ["active", "inactive", "pending"]},
       swish_payments: {:enum, ["active", "inactive", "pending"]},
@@ -212,6 +223,7 @@ defmodule Dhc.Stripe.AccountCapabilities do
       upi_payments: {:enum, ["active", "inactive", "pending"]},
       us_bank_account_ach_payments: {:enum, ["active", "inactive", "pending"]},
       us_bank_transfer_payments: {:enum, ["active", "inactive", "pending"]},
+      wero_payments: {:enum, ["active", "inactive", "pending"]},
       zip_payments: {:enum, ["active", "inactive", "pending"]}
     ]
   end

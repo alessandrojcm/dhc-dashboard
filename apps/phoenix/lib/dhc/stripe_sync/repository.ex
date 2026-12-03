@@ -12,7 +12,9 @@ defmodule Dhc.StripeSync.Repository do
 
   alias Dhc.Auth
   alias Dhc.MemberProfiles.MemberProfile
+  alias Dhc.Membership.InactivityReason
   alias Dhc.Repo
+  alias Dhc.UserProfiles.UserProfile
 
   @price_setting_key "stripe_membership_price_ids"
 
@@ -30,6 +32,22 @@ defmodule Dhc.StripeSync.Repository do
         select: up.customer_id
 
     Repo.all(query)
+  end
+
+  @doc """
+  Returns the Stripe customer IDs of every inactive Member, for the
+  Inactivity Reason backfill.
+  """
+  @spec inactive_customer_ids() :: [String.t()]
+  def inactive_customer_ids do
+    from(up in UserProfile,
+      join: mp in MemberProfile,
+      on: mp.user_profile_id == up.id,
+      where: up.is_active == false and not is_nil(up.customer_id) and up.customer_id != "",
+      distinct: true,
+      select: up.customer_id
+    )
+    |> Repo.all()
   end
 
   @doc """
@@ -80,28 +98,38 @@ defmodule Dhc.StripeSync.Repository do
   end
 
   @doc """
-  Marks all profiles for the Stripe customer inactive.
+  Marks all profiles for the Stripe customer inactive, recording the
+  Inactivity Reason in the same update.
   """
-  @spec mark_customer_inactive(String.t()) :: {:ok, non_neg_integer()}
-  def mark_customer_inactive(customer_id) do
+  @spec mark_customer_inactive(String.t(), InactivityReason.t()) ::
+          {:ok, non_neg_integer()} | {:error, term()}
+  def mark_customer_inactive(customer_id, inactivity_reason) do
     profile_ids = user_profile_ids_for_customer(customer_id)
 
-    case Auth.apply_member_access(profile_ids, false) do
+    case Auth.apply_member_access(profile_ids, false, inactivity_reason: inactivity_reason) do
       :ok -> {:ok, length(profile_ids)}
       {:error, reason} -> {:error, reason}
     end
   end
 
   @doc """
-  Marks all Member profiles for the Stripe customer paused until the resume date.
+  Marks all Member profiles for the Stripe customer paused until the resume
+  date. A paused Membership keeps club access, so access is (re)applied
+  through `Dhc.Auth.apply_member_access/3`, which also clears any
+  Inactivity Reason. Both writes run in one transaction.
   """
-  @spec mark_customer_paused(String.t(), DateTime.t() | nil) :: :ok
+  @spec mark_customer_paused(String.t(), DateTime.t() | nil) :: :ok | {:error, term()}
   def mark_customer_paused(customer_id, resume_date) do
-    customer_id
-    |> user_profile_ids_for_customer()
-    |> update_member_profiles(set: [subscription_paused_until: resume_date])
-
-    :ok
+    Repo.transaction(fn ->
+      profile_ids = user_profile_ids_for_customer(customer_id)
+      update_member_profiles(profile_ids, set: [subscription_paused_until: resume_date])
+      apply_member_access!(profile_ids, true)
+      :ok
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
   end
 
   @doc """
@@ -143,7 +171,7 @@ defmodule Dhc.StripeSync.Repository do
   end
 
   defp user_profile_ids_for_customer(customer_id) do
-    from(up in Dhc.UserProfiles.UserProfile,
+    from(up in UserProfile,
       where: up.customer_id == ^customer_id,
       order_by: up.id,
       select: up.id

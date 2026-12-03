@@ -5,10 +5,11 @@ defmodule Dhc.Stripe.SetupIntentPaymentMethodOptionsParam do
 
   @type t :: %__MODULE__{
           ares_trans_status: String.t() | nil,
+          code: String.t() | nil,
           cryptogram: String.t() | nil,
           currency: String.t() | nil,
           electronic_commerce_indicator: String.t() | nil,
-          financial_connections: Dhc.Stripe.LinkedAccountOptionsParam.t() | nil,
+          financial_connections: Dhc.Stripe.SetupIntentLinkedAccountOptionsParam.t() | nil,
           mandate_options:
             Dhc.Stripe.MandateOptionsParam.t()
             | Dhc.Stripe.PaymentMethodOptionsMandateOptionsParam.t()
@@ -27,6 +28,7 @@ defmodule Dhc.Stripe.SetupIntentPaymentMethodOptionsParam do
 
   defstruct [
     :ares_trans_status,
+    :code,
     :cryptogram,
     :currency,
     :electronic_commerce_indicator,
@@ -50,10 +52,11 @@ defmodule Dhc.Stripe.SetupIntentPaymentMethodOptionsParam do
   def __fields__(:t) do
     [
       ares_trans_status: {:enum, ["A", "C", "I", "N", "R", "U", "Y"]},
+      code: :string,
       cryptogram: :string,
       currency: {:union, enum: ["cad", "usd"], string: "currency"},
       electronic_commerce_indicator: {:enum, ["01", "02", "05", "06", "07"]},
-      financial_connections: {Dhc.Stripe.LinkedAccountOptionsParam, :t},
+      financial_connections: {Dhc.Stripe.SetupIntentLinkedAccountOptionsParam, :t},
       mandate_options:
         {:union,
          [

@@ -19,8 +19,8 @@ defmodule Dhc.Stripe.PaymentMethodDetailsCrypto do
   def __fields__(:t) do
     [
       buyer_address: :string,
-      network: {:enum, ["base", "ethereum", "polygon", "solana", "sui", "tempo"]},
-      token_currency: {:enum, ["phantom_cash", "usdc", "usdg", "usdp", "usdsui", "usdt"]},
+      network: {:enum, ["base", "ethereum", "polygon", "solana", "sui", "tempo", "tron"]},
+      token_currency: {:enum, ["ousd", "phantom_cash", "usdc", "usdg", "usdp", "usdsui", "usdt"]},
       transaction_hash: :string
     ]
   end

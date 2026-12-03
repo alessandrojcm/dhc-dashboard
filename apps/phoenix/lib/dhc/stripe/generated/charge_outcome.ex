@@ -11,7 +11,7 @@ defmodule Dhc.Stripe.ChargeOutcome do
           reason: String.t() | nil,
           risk_level: String.t() | nil,
           risk_score: integer | nil,
-          rule: Dhc.Stripe.Rule.t() | String.t() | nil,
+          rule: Dhc.Stripe.RadarRule.t() | String.t() | nil,
           seller_message: String.t() | nil,
           type: String.t()
         }
@@ -42,7 +42,7 @@ defmodule Dhc.Stripe.ChargeOutcome do
       reason: :string,
       risk_level: :string,
       risk_score: :integer,
-      rule: {:union, [:string, {Dhc.Stripe.Rule, :t}]},
+      rule: {:union, [:string, {Dhc.Stripe.RadarRule, :t}]},
       seller_message: :string,
       type: :string
     ]

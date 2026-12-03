@@ -8,10 +8,18 @@ defmodule Dhc.Stripe.DisputeEvidenceDetails do
           enhanced_eligibility: Dhc.Stripe.DisputeEnhancedEligibility.t(),
           has_evidence: boolean,
           past_due: boolean,
-          submission_count: integer
+          submission_count: integer,
+          submission_method: String.t()
         }
 
-  defstruct [:due_by, :enhanced_eligibility, :has_evidence, :past_due, :submission_count]
+  defstruct [
+    :due_by,
+    :enhanced_eligibility,
+    :has_evidence,
+    :past_due,
+    :submission_count,
+    :submission_method
+  ]
 
   @doc false
   @spec __fields__(atom) :: keyword
@@ -23,7 +31,8 @@ defmodule Dhc.Stripe.DisputeEvidenceDetails do
       enhanced_eligibility: {Dhc.Stripe.DisputeEnhancedEligibility, :t},
       has_evidence: :boolean,
       past_due: :boolean,
-      submission_count: :integer
+      submission_count: :integer,
+      submission_method: {:enum, ["manual", "not_submitted", "smart_disputes"]}
     ]
   end
 end

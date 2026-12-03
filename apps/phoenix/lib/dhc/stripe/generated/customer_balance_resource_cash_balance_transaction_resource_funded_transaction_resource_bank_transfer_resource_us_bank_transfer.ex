@@ -12,6 +12,9 @@ defmodule Dhc.Stripe.CustomerBalanceResourceCashBalanceTransactionResourceFunded
   def __fields__(type \\ :t)
 
   def __fields__(:t) do
-    [network: {:enum, ["ach", "domestic_wire_us", "swift"]}, sender_name: :string]
+    [
+      network: {:enum, ["ach", "domestic_wire_us", "fednow", "rtp", "swift"]},
+      sender_name: :string
+    ]
   end
 end

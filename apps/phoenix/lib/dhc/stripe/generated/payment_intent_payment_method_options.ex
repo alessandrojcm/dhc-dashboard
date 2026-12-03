@@ -157,6 +157,7 @@ defmodule Dhc.Stripe.PaymentIntentPaymentMethodOptions do
             Dhc.Stripe.PaymentIntentTypeSpecificPaymentMethodOptionsClient.t()
             | Dhc.Stripe.PaymentMethodOptionsPaypal.t()
             | nil,
+          paypay: map | Dhc.Stripe.PaymentIntentTypeSpecificPaymentMethodOptionsClient.t() | nil,
           payto:
             Dhc.Stripe.PaymentIntentPaymentMethodOptionsPayto.t()
             | Dhc.Stripe.PaymentIntentTypeSpecificPaymentMethodOptionsClient.t()
@@ -188,6 +189,10 @@ defmodule Dhc.Stripe.PaymentIntentPaymentMethodOptions do
           sepa_debit:
             Dhc.Stripe.PaymentIntentPaymentMethodOptionsSepaDebit.t()
             | Dhc.Stripe.PaymentIntentTypeSpecificPaymentMethodOptionsClient.t()
+            | nil,
+          sequra:
+            Dhc.Stripe.PaymentIntentTypeSpecificPaymentMethodOptionsClient.t()
+            | Dhc.Stripe.PaymentMethodOptionsSequra.t()
             | nil,
           sofort:
             Dhc.Stripe.PaymentIntentTypeSpecificPaymentMethodOptionsClient.t()
@@ -264,6 +269,7 @@ defmodule Dhc.Stripe.PaymentIntentPaymentMethodOptions do
     :payco,
     :paynow,
     :paypal,
+    :paypay,
     :payto,
     :pix,
     :promptpay,
@@ -272,6 +278,7 @@ defmodule Dhc.Stripe.PaymentIntentPaymentMethodOptions do
     :satispay,
     :scalapay,
     :sepa_debit,
+    :sequra,
     :sofort,
     :sunbit,
     :swish,
@@ -516,6 +523,8 @@ defmodule Dhc.Stripe.PaymentIntentPaymentMethodOptions do
            {Dhc.Stripe.PaymentIntentTypeSpecificPaymentMethodOptionsClient, :t},
            {Dhc.Stripe.PaymentMethodOptionsPaypal, :t}
          ]},
+      paypay:
+        {:union, [:map, {Dhc.Stripe.PaymentIntentTypeSpecificPaymentMethodOptionsClient, :t}]},
       payto:
         {:union,
          [
@@ -563,6 +572,12 @@ defmodule Dhc.Stripe.PaymentIntentPaymentMethodOptions do
          [
            {Dhc.Stripe.PaymentIntentPaymentMethodOptionsSepaDebit, :t},
            {Dhc.Stripe.PaymentIntentTypeSpecificPaymentMethodOptionsClient, :t}
+         ]},
+      sequra:
+        {:union,
+         [
+           {Dhc.Stripe.PaymentIntentTypeSpecificPaymentMethodOptionsClient, :t},
+           {Dhc.Stripe.PaymentMethodOptionsSequra, :t}
          ]},
       sofort:
         {:union,

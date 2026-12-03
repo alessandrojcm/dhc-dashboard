@@ -156,6 +156,96 @@ defmodule DhcWeb.MembershipControllerTest do
 
       assert %{"errors" => %{"detail" => _}} = json_response(conn, 409)
     end
+
+    test "returns 409 while Stripe is still retrying a past_due subscription", %{conn: conn} do
+      member = insert_member(is_active: true, customer_id: "cus_past_due")
+
+      expect_subscription_list("cus_past_due", [
+        membership_subscription("standard_membership_fee", "sub_monthly", "past_due"),
+        active_membership_subscription("annual_membership_fee_revised", "sub_annual")
+      ])
+
+      conn = post_reactivate(conn, member.auth_user_id, Date.utc_today())
+
+      assert %{"errors" => %{"detail" => detail}} = json_response(conn, 409)
+      assert detail =~ "active"
+    end
+  end
+
+  describe "reactivate leftover unpaid subscription" do
+    test "writes it off once, then recreates it; a retry neither cancels nor creates twice",
+         %{conn: conn} do
+      member = insert_member(is_active: false, customer_id: "cus_unpaid")
+      set_inactivity_reason("cus_unpaid", :payment_failed)
+      start_date = Date.utc_today()
+      test_pid = self()
+
+      unpaid = membership_subscription("standard_membership_fee", "sub_unpaid", "unpaid")
+      annual = active_membership_subscription("annual_membership_fee_revised", "sub_annual")
+
+      written_off =
+        unpaid
+        |> Map.put("status", "canceled")
+        |> Map.put("cancellation_details", %{
+          "reason" => "cancellation_requested",
+          "comment" => Dhc.Membership.InactivityReason.unpaid_write_off_comment()
+        })
+
+      # The first attempt lists the unpaid subscription; the retry lists it
+      # as written off. Stripe replays the retried create under its key.
+      StripeHTTPStub.expect("GET", "/v1/subscriptions", 2, fn conn ->
+        data = if Process.get(:listed), do: [written_off, annual], else: [unpaid, annual]
+
+        Process.put(:listed, true)
+        stripe_json(conn, %{"object" => "list", "data" => data, "has_more" => false})
+      end)
+
+      StripeHTTPStub.stub("GET", "/v1/customers/cus_unpaid/payment_methods", fn conn ->
+        stripe_json(conn, %{"object" => "list", "data" => [%{"id" => "pm_sepa_saved"}]})
+      end)
+
+      expect_membership_prices("price_monthly", "price_annual")
+
+      StripeHTTPStub.expect("DELETE", "/v1/subscriptions/sub_unpaid", fn conn ->
+        send(test_pid, :cancelled)
+        stripe_json(conn, Map.delete(written_off, "items"))
+      end)
+
+      StripeHTTPStub.stub("GET", "/v1/invoices", fn conn ->
+        open = if Process.get(:marked), do: [], else: [%{"id" => "in_unpaid", "status" => "open"}]
+        stripe_json(conn, %{"object" => "list", "data" => open})
+      end)
+
+      StripeHTTPStub.expect("POST", "/v1/invoices/in_unpaid/mark_uncollectible", fn conn ->
+        Process.put(:marked, true)
+        stripe_json(conn, %{"id" => "in_unpaid", "status" => "uncollectible"})
+      end)
+
+      StripeHTTPStub.stub("POST", "/v1/subscriptions", fn conn ->
+        send(test_pid, {:created, StripeHTTPStub.header(conn, "idempotency-key")})
+        stripe_json(conn, incomplete_subscription_json("sub_new"))
+      end)
+
+      StripeHTTPStub.stub("POST", "/v1/payment_intents/pi_sub_new/confirm", fn conn ->
+        stripe_json(conn, %{"id" => "pi_sub_new", "status" => "succeeded"})
+      end)
+
+      conn = post_reactivate(conn, member.auth_user_id, start_date)
+      assert %{"data" => %{"monthlySubscriptionId" => "sub_new"}} = json_response(conn, 200)
+      assert_received :cancelled
+      assert_received {:created, first_key}
+
+      assert_member_active("cus_unpaid")
+      assert inactivity_reason("cus_unpaid") == nil
+
+      retry =
+        build_conn()
+        |> post_reactivate(member.auth_user_id, start_date)
+
+      assert %{"data" => %{"monthlySubscriptionId" => "sub_new"}} = json_response(retry, 200)
+      refute_received :cancelled
+      assert_received {:created, ^first_key}
+    end
   end
 
   describe "reactivate startDate validation" do
@@ -1393,6 +1483,27 @@ defmodule DhcWeb.MembershipControllerTest do
 
   defp assert_optional_unix(nil, nil), do: :ok
   defp assert_optional_unix(actual, expected), do: assert(actual == Integer.to_string(expected))
+
+  defp membership_subscription(lookup_key, subscription_id, status) do
+    lookup_key
+    |> active_membership_subscription(subscription_id)
+    |> Map.put("status", status)
+  end
+
+  defp set_inactivity_reason(customer_id, reason) do
+    Dhc.Repo.update_all(
+      from(up in Dhc.UserProfiles.UserProfile, where: up.customer_id == ^customer_id),
+      set: [inactivity_reason: reason]
+    )
+  end
+
+  defp inactivity_reason(customer_id) do
+    Dhc.Repo.one!(
+      from up in Dhc.UserProfiles.UserProfile,
+        where: up.customer_id == ^customer_id,
+        select: up.inactivity_reason
+    )
+  end
 
   defp active_membership_subscription(lookup_key, subscription_id) do
     %{

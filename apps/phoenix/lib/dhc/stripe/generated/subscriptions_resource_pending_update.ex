@@ -5,6 +5,7 @@ defmodule Dhc.Stripe.SubscriptionsResourcePendingUpdate do
 
   @type t :: %__MODULE__{
           billing_cycle_anchor: integer | nil,
+          cancel_at_period_end: boolean | nil,
           discount: Dhc.Stripe.Discount.t() | nil,
           discounts: [Dhc.Stripe.Discount.t() | String.t()] | nil,
           expires_at: integer,
@@ -16,6 +17,7 @@ defmodule Dhc.Stripe.SubscriptionsResourcePendingUpdate do
 
   defstruct [
     :billing_cycle_anchor,
+    :cancel_at_period_end,
     :discount,
     :discounts,
     :expires_at,
@@ -32,6 +34,7 @@ defmodule Dhc.Stripe.SubscriptionsResourcePendingUpdate do
   def __fields__(:t) do
     [
       billing_cycle_anchor: {:integer, "unix-time"},
+      cancel_at_period_end: :boolean,
       discount: {Dhc.Stripe.Discount, :t},
       discounts: [union: [:string, {Dhc.Stripe.Discount, :t}]],
       expires_at: {:integer, "unix-time"},

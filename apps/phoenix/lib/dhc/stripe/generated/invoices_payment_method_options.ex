@@ -6,6 +6,8 @@ defmodule Dhc.Stripe.InvoicesPaymentMethodOptions do
   @type t :: %__MODULE__{
           acss_debit: Dhc.Stripe.InvoicePaymentMethodOptionsAcssDebit.t() | nil,
           bancontact: Dhc.Stripe.InvoicePaymentMethodOptionsBancontact.t() | nil,
+          billie: Dhc.Stripe.InvoicePaymentMethodOptionsBillie.t() | nil,
+          blik: map | nil,
           card: Dhc.Stripe.InvoicePaymentMethodOptionsCard.t() | nil,
           customer_balance: Dhc.Stripe.InvoicePaymentMethodOptionsCustomerBalance.t() | nil,
           konbini: map | nil,
@@ -19,6 +21,8 @@ defmodule Dhc.Stripe.InvoicesPaymentMethodOptions do
   defstruct [
     :acss_debit,
     :bancontact,
+    :billie,
+    :blik,
     :card,
     :customer_balance,
     :konbini,
@@ -37,6 +41,8 @@ defmodule Dhc.Stripe.InvoicesPaymentMethodOptions do
     [
       acss_debit: {Dhc.Stripe.InvoicePaymentMethodOptionsAcssDebit, :t},
       bancontact: {Dhc.Stripe.InvoicePaymentMethodOptionsBancontact, :t},
+      billie: {Dhc.Stripe.InvoicePaymentMethodOptionsBillie, :t},
+      blik: :map,
       card: {Dhc.Stripe.InvoicePaymentMethodOptionsCard, :t},
       customer_balance: {Dhc.Stripe.InvoicePaymentMethodOptionsCustomerBalance, :t},
       konbini: :map,

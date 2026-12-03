@@ -59,6 +59,10 @@ defmodule Mix.Tasks.Stripe.Gen do
                         "GetCouponsCoupon",
                         # Invoice previews
                         "PostInvoicesCreatePreview",
+                        # Invoices (writing off a leftover unpaid subscription's
+                        # open invoices before reactivation)
+                        "GetInvoices",
+                        "PostInvoicesInvoiceMarkUncollectible",
                         # Credit notes
                         "PostCreditNotes",
                         # Prices

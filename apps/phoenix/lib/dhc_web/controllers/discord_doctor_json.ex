@@ -50,6 +50,7 @@ defmodule DhcWeb.DiscordDoctorJSON do
       joinedAt: row.joined_at,
       member: member(row.member),
       membershipStatus: row.membership_status,
+      inactivityReason: row.inactivity_reason,
       protected: row.protected,
       kick: row.kick,
       kickRefusal: row.kick_refusal
@@ -60,6 +61,7 @@ defmodule DhcWeb.DiscordDoctorJSON do
     %{
       member: member(row.member),
       membershipStatus: row.membership_status,
+      inactivityReason: row.inactivity_reason,
       linkStatus: row.link_status,
       discordUserId: row.discord_user_id,
       discordUsername: row.discord_username,

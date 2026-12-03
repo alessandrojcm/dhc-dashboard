@@ -4,16 +4,24 @@ defmodule Dhc.Stripe.SubscriptionPaymentMethodOptionsParam do
   """
 
   @type t :: %__MODULE__{
+          company_details: Dhc.Stripe.CompanyDetailsParam.t() | String.t() | nil,
           expires_after_seconds: integer | nil,
           mandate_options:
-            Dhc.Stripe.MandateOptionsParam.t()
+            Dhc.Stripe.InvoicePaymentMethodOptionsMandateOptionsParam.t()
+            | Dhc.Stripe.MandateOptionsParam.t()
             | Dhc.Stripe.SubscriptionPaymentMethodOptionsMandateOptionsParam.t()
             | nil,
           network: String.t() | nil,
           request_three_d_secure: String.t() | nil
         }
 
-  defstruct [:expires_after_seconds, :mandate_options, :network, :request_three_d_secure]
+  defstruct [
+    :company_details,
+    :expires_after_seconds,
+    :mandate_options,
+    :network,
+    :request_three_d_secure
+  ]
 
   @doc false
   @spec __fields__(atom) :: keyword
@@ -21,10 +29,12 @@ defmodule Dhc.Stripe.SubscriptionPaymentMethodOptionsParam do
 
   def __fields__(:t) do
     [
+      company_details: {:union, [{Dhc.Stripe.CompanyDetailsParam, :t}, const: ""]},
       expires_after_seconds: :integer,
       mandate_options:
         {:union,
          [
+           {Dhc.Stripe.InvoicePaymentMethodOptionsMandateOptionsParam, :t},
            {Dhc.Stripe.MandateOptionsParam, :t},
            {Dhc.Stripe.SubscriptionPaymentMethodOptionsMandateOptionsParam, :t}
          ]},

@@ -10,7 +10,7 @@ defmodule Dhc.Stripe.Operations do
 
   <p>Cancels a customer’s subscription immediately. The customer won’t be charged again for the subscription. After it’s canceled, the subscription is largely immutable. You can still update its <a href="/metadata">metadata</a> and <code>cancellation_details</code>.</p>
 
-  <p>Any pending invoice items that you’ve created are still charged at the end of the period, unless manually <a href="/api/invoiceitems/delete">deleted</a>. If you’ve set the subscription to cancel at the end of the period, any pending prorations are also left in place and collected at the end of the period. But if the subscription is set to cancel immediately, pending prorations are removed if <code>invoice_now</code> and <code>prorate</code> are both set to false.</p>
+  <p>Pending invoice items are included on a final invoice if you generate one. Otherwise, they remain pending and can be billed on another invoice for the customer. To prevent billing, manually <a href="/api/invoiceitems/delete">delete</a> them. If you’ve set the subscription to cancel at the end of the period, any pending prorations are also left in place and collected at the end of the period. But if the subscription is set to cancel immediately, pending prorations are removed if <code>invoice_now</code> and <code>prorate</code> are both set to false.</p>
 
   <p>By default, upon subscription cancellation, Stripe stops automatic collection of all finalized invoices for the customer. This is intended to prevent unexpected payment attempts after the customer has canceled a subscription. However, you can resume automatic collection of the invoices manually after subscription cancellation to have us proceed. Or, you could check for unpaid invoices before allowing the customer to cancel the subscription at all.</p>
 
@@ -258,6 +258,73 @@ defmodule Dhc.Stripe.Operations do
     })
   end
 
+  @type get_invoices_200_json_resp :: %{
+          data: [Dhc.Stripe.Invoice.t()],
+          has_more: boolean,
+          object: String.t(),
+          url: String.t()
+        }
+
+  @doc """
+  List all invoices
+
+  <p>You can list all invoices, or list the invoices for a specific customer. The invoices are returned sorted by creation date, with the most recently created invoices appearing first.</p>
+
+  ## Options
+
+    * `collection_method`: The collection method of the invoice to retrieve. Either `charge_automatically` or `send_invoice`.
+    * `created`: Only return invoices that were created during the given date interval.
+    * `customer`: Only return invoices for the customer specified by this customer ID.
+    * `customer_account`: Only return invoices for the account representing the customer specified by this account ID.
+    * `due_date`
+    * `ending_before`: A cursor for use in pagination. `ending_before` is an object ID that defines your place in the list. For instance, if you make a list request and receive 100 objects, starting with `obj_bar`, your subsequent call can include `ending_before=obj_bar` in order to fetch the previous page of the list.
+    * `expand`: Specifies which fields in the response should be expanded.
+    * `limit`: A limit on the number of objects to be returned. Limit can range between 1 and 100, and the default is 10.
+    * `starting_after`: A cursor for use in pagination. `starting_after` is an object ID that defines your place in the list. For instance, if you make a list request and receive 100 objects, ending with `obj_foo`, your subsequent call can include `starting_after=obj_foo` in order to fetch the next page of the list.
+    * `status`: The status of the invoice, one of `draft`, `open`, `paid`, `uncollectible`, or `void`. [Learn more](https://docs.stripe.com/billing/invoices/workflow#workflow-overview)
+    * `subscription`: Only return invoices for the subscription specified by this subscription ID.
+
+  ## Request Body
+
+  **Content Types**: `application/x-www-form-urlencoded`
+  """
+  @spec get_invoices(body :: map, opts :: keyword) ::
+          {:ok, Dhc.Stripe.Operations.get_invoices_200_json_resp()}
+          | {:error, Dhc.Stripe.Error.t()}
+  def get_invoices(body, opts \\ []) do
+    client = opts[:client] || @default_client
+
+    query =
+      Keyword.take(opts, [
+        :collection_method,
+        :created,
+        :customer,
+        :customer_account,
+        :due_date,
+        :ending_before,
+        :expand,
+        :limit,
+        :starting_after,
+        :status,
+        :subscription
+      ])
+
+    client.request(%{
+      args: [body: body],
+      call: {Dhc.Stripe.Operations, :get_invoices},
+      url: "/v1/invoices",
+      body: body,
+      method: :get,
+      query: query,
+      request: [{"application/x-www-form-urlencoded", :map}],
+      response: [
+        {200, {Dhc.Stripe.Operations, :get_invoices_200_json_resp}},
+        default: {Dhc.Stripe.Error, :t}
+      ],
+      opts: opts
+    })
+  end
+
   @doc """
   Retrieve a PaymentIntent
 
@@ -265,7 +332,7 @@ defmodule Dhc.Stripe.Operations do
 
   <p>You can retrieve a PaymentIntent client-side using a publishable key when the <code>client_secret</code> is in the query string. </p>
 
-  <p>If you retrieve a PaymentIntent with a publishable key, it only returns a subset of properties. Refer to the <a href="#payment_intent_object">payment intent</a> object reference for more details.</p>
+  <p>If you retrieve a PaymentIntent with a publishable key, it only returns a subset of properties. Refer to the <a href="/api/payment_intents/object">payment intent</a> object reference for more details.</p>
 
   ## Options
 
@@ -731,6 +798,8 @@ defmodule Dhc.Stripe.Operations do
 
   <p>Creates a Checkout Session object.</p>
 
+  <p>Validate requests on your server and protect your application’s Session-creation endpoint with access controls and limits on repeated creation. See <a href="https://docs.stripe.com/payments/accept-a-payment?payment-ui=elements&api-integration=checkout#protect-session-creation">Protect your Session-creation endpoint</a>.</p>
+
   ## Request Body
 
   **Content Types**: `application/x-www-form-urlencoded`
@@ -900,6 +969,35 @@ defmodule Dhc.Stripe.Operations do
       args: [body: body],
       call: {Dhc.Stripe.Operations, :post_invoices_create_preview},
       url: "/v1/invoices/create_preview",
+      body: body,
+      method: :post,
+      request: [{"application/x-www-form-urlencoded", :map}],
+      response: [{200, {Dhc.Stripe.Invoice, :t}}, default: {Dhc.Stripe.Error, :t}],
+      opts: opts
+    })
+  end
+
+  @doc """
+  Mark an invoice as uncollectible
+
+  <p>Marking an invoice as uncollectible is useful for keeping track of bad debts that can be written off for accounting purposes.</p>
+
+  ## Request Body
+
+  **Content Types**: `application/x-www-form-urlencoded`
+  """
+  @spec post_invoices_invoice_mark_uncollectible(
+          invoice :: String.t(),
+          body :: map,
+          opts :: keyword
+        ) :: {:ok, Dhc.Stripe.Invoice.t()} | {:error, Dhc.Stripe.Error.t()}
+  def post_invoices_invoice_mark_uncollectible(invoice, body, opts \\ []) do
+    client = opts[:client] || @default_client
+
+    client.request(%{
+      args: [invoice: invoice, body: body],
+      call: {Dhc.Stripe.Operations, :post_invoices_invoice_mark_uncollectible},
+      url: "/v1/invoices/#{invoice}/mark_uncollectible",
       body: body,
       method: :post,
       request: [{"application/x-www-form-urlencoded", :map}],
@@ -1160,7 +1258,7 @@ defmodule Dhc.Stripe.Operations do
   When changing prices or quantities, we optionally prorate the price we charge next month to make up for any price changes.
   To preview how the proration is calculated, use the <a href="/docs/api/invoices/create_preview">create preview</a> endpoint.</p>
 
-  <p>By default, we prorate subscription changes. For example, if a customer signs up on May 1 for a <currency>100</currency> price, they’ll be billed <currency>100</currency> immediately. If on May 15 they switch to a <currency>200</currency> price, then on June 1 they’ll be billed <currency>250</currency> (<currency>200</currency> for a renewal of her subscription, plus a <currency>50</currency> prorating adjustment for half of the previous month’s <currency>100</currency> difference). Similarly, a downgrade generates a credit that is applied to the next invoice. We also prorate when you make quantity changes.</p>
+  <p>By default, we prorate subscription changes. For example, if a customer signs up on May 1 for a <currency>100</currency> price, they’ll be billed <currency>100</currency> immediately. If on May 15 they switch to a <currency>200</currency> price, then on June 1 they’ll be billed <currency>250</currency> (<currency>200</currency> for a renewal of her subscription, plus a <currency>50</currency> prorating adjustment for half of the previous month’s <currency>100</currency> difference). Similarly, a downgrade generates a credit that is applied to the next invoice. We also prorate when you make quantity changes. You can also <a href="/billing/scripts/stripe-authored/proration">use scripts to prorate your billing</a>. To learn more, see <a href="/billing/subscriptions/prorations">Prorations</a>.</p>
 
   <p>Switching prices does not normally change the billing date or generate an immediate charge unless:</p>
 
@@ -1249,6 +1347,10 @@ defmodule Dhc.Stripe.Operations do
       object: {:const, "list"},
       url: :string
     ]
+  end
+
+  def __fields__(:get_invoices_200_json_resp) do
+    [data: [{Dhc.Stripe.Invoice, :t}], has_more: :boolean, object: {:const, "list"}, url: :string]
   end
 
   def __fields__(:get_prices_200_json_resp) do

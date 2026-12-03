@@ -5,11 +5,12 @@ defmodule Dhc.Stripe.RefundDestinationDetails do
 
   @type t :: %__MODULE__{
           affirm: map | nil,
-          afterpay_clearpay: map | nil,
+          afterpay_clearpay: Dhc.Stripe.RefundDestinationDetailsAfterpayClearpay.t() | nil,
           alipay: map | nil,
           alma: map | nil,
           amazon_pay: map | nil,
           au_bank_transfer: map | nil,
+          bizum: Dhc.Stripe.RefundDestinationDetailsBizum.t() | nil,
           blik: Dhc.Stripe.RefundDestinationDetailsBlik.t() | nil,
           br_bank_transfer: Dhc.Stripe.RefundDestinationDetailsBrBankTransfer.t() | nil,
           card: Dhc.Stripe.RefundDestinationDetailsCard.t() | nil,
@@ -22,7 +23,7 @@ defmodule Dhc.Stripe.RefundDestinationDetails do
           giropay: map | nil,
           grabpay: map | nil,
           jp_bank_transfer: Dhc.Stripe.RefundDestinationDetailsJpBankTransfer.t() | nil,
-          klarna: map | nil,
+          klarna: Dhc.Stripe.RefundDestinationDetailsKlarna.t() | nil,
           mb_way: Dhc.Stripe.RefundDestinationDetailsMbWay.t() | nil,
           multibanco: Dhc.Stripe.RefundDestinationDetailsMultibanco.t() | nil,
           mx_bank_transfer: Dhc.Stripe.RefundDestinationDetailsMxBankTransfer.t() | nil,
@@ -38,6 +39,7 @@ defmodule Dhc.Stripe.RefundDestinationDetails do
           th_bank_transfer: Dhc.Stripe.RefundDestinationDetailsThBankTransfer.t() | nil,
           twint: map | nil,
           type: String.t(),
+          upi: Dhc.Stripe.RefundDestinationDetailsUpi.t() | nil,
           us_bank_transfer: Dhc.Stripe.RefundDestinationDetailsUsBankTransfer.t() | nil,
           wechat_pay: map | nil,
           zip: map | nil
@@ -50,6 +52,7 @@ defmodule Dhc.Stripe.RefundDestinationDetails do
     :alma,
     :amazon_pay,
     :au_bank_transfer,
+    :bizum,
     :blik,
     :br_bank_transfer,
     :card,
@@ -78,6 +81,7 @@ defmodule Dhc.Stripe.RefundDestinationDetails do
     :th_bank_transfer,
     :twint,
     :type,
+    :upi,
     :us_bank_transfer,
     :wechat_pay,
     :zip
@@ -90,11 +94,12 @@ defmodule Dhc.Stripe.RefundDestinationDetails do
   def __fields__(:t) do
     [
       affirm: :map,
-      afterpay_clearpay: :map,
+      afterpay_clearpay: {Dhc.Stripe.RefundDestinationDetailsAfterpayClearpay, :t},
       alipay: :map,
       alma: :map,
       amazon_pay: :map,
       au_bank_transfer: :map,
+      bizum: {Dhc.Stripe.RefundDestinationDetailsBizum, :t},
       blik: {Dhc.Stripe.RefundDestinationDetailsBlik, :t},
       br_bank_transfer: {Dhc.Stripe.RefundDestinationDetailsBrBankTransfer, :t},
       card: {Dhc.Stripe.RefundDestinationDetailsCard, :t},
@@ -107,7 +112,7 @@ defmodule Dhc.Stripe.RefundDestinationDetails do
       giropay: :map,
       grabpay: :map,
       jp_bank_transfer: {Dhc.Stripe.RefundDestinationDetailsJpBankTransfer, :t},
-      klarna: :map,
+      klarna: {Dhc.Stripe.RefundDestinationDetailsKlarna, :t},
       mb_way: {Dhc.Stripe.RefundDestinationDetailsMbWay, :t},
       multibanco: {Dhc.Stripe.RefundDestinationDetailsMultibanco, :t},
       mx_bank_transfer: {Dhc.Stripe.RefundDestinationDetailsMxBankTransfer, :t},
@@ -123,6 +128,7 @@ defmodule Dhc.Stripe.RefundDestinationDetails do
       th_bank_transfer: {Dhc.Stripe.RefundDestinationDetailsThBankTransfer, :t},
       twint: :map,
       type: :string,
+      upi: {Dhc.Stripe.RefundDestinationDetailsUpi, :t},
       us_bank_transfer: {Dhc.Stripe.RefundDestinationDetailsUsBankTransfer, :t},
       wechat_pay: :map,
       zip: :map

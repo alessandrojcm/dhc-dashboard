@@ -2295,6 +2295,11 @@ paths:
         the Member's `isActive` flag — a paused member has
         `isActive: true, membershipStatus: "paused"`.
 
+        `inactivityReason` is the Member's Inactivity Reason, set only when
+        `membershipStatus` is `inactive` (null otherwise). The optional
+        `inactivityReason` filter narrows inactive rows to the listed
+        reasons and leaves active and paused rows untouched.
+
         Member email is read directly from `auth.users` via the `AuthUser`
         schema (no PostgREST-era helper function). Internal/leaky fields
         (`searchText`, `userProfileId`, `createdAt`, `updatedAt`, `roles`,
@@ -2316,7 +2321,7 @@ paths:
           in: query
           schema:
             type: string
-          description: Opaque cursor returned by a previous response. Binds to the query params (limit, sort, direction, membershipStatus, q); a mismatched cursor returns 400.
+          description: Opaque cursor returned by a previous response. Binds to the query params (limit, sort, direction, membershipStatus, inactivityReason, q); a mismatched cursor returns 400.
         - name: q
           in: query
           schema:
@@ -2330,6 +2335,16 @@ paths:
             Comma-separated list of membership statuses to include. Absent or
             empty returns all statuses (no filter). Example: `active,paused`.
             Valid values: `active`, `inactive`, `paused`.
+        - name: inactivityReason
+          in: query
+          schema:
+            type: string
+          description: |
+            Comma-separated list of Inactivity Reasons. Absent or empty means
+            no filter. When given, an inactive member is listed only if their
+            reason is one of these; active and paused members are not
+            affected. Example: `cancelled,unknown`. Valid values: `cancelled`,
+            `payment_failed`, `unknown`.
         - name: sort
           in: query
           schema:
@@ -11857,6 +11872,22 @@ components:
 
         Referenced later by the members-list DTO `membershipStatus` field and
         the `membershipStatus` query parameter of the members-list endpoint.
+    InactivityReason:
+      type: string
+      enum:
+        - cancelled
+        - payment_failed
+        - unknown
+      description: |
+        Why an inactive Member has no club access, from Stripe.
+
+        - `cancelled`: the Member chose to leave (they, or the committee at
+          their request, cancelled; a disputed charge counts too).
+        - `payment_failed`: Stripe exhausted its retries without collecting.
+        - `unknown`: no reason Stripe can vouch for (e.g. legacy or
+          never-subscribed Members).
+
+        When a Member's subscriptions disagree, `cancelled` wins.
     MembersListSortField:
       type: string
       enum:
@@ -11926,6 +11957,7 @@ components:
         - medicalConditions
         - subscriptionPausedUntil
         - membershipStatus
+        - inactivityReason
         - discordIdentity
       properties:
         id:
@@ -12003,6 +12035,11 @@ components:
           nullable: true
         membershipStatus:
           $ref: "#/components/schemas/MembershipStatus"
+        inactivityReason:
+          allOf:
+            - $ref: "#/components/schemas/InactivityReason"
+          nullable: true
+          description: Set only when `membershipStatus` is `inactive`. A Member can only read their own record while active, so this is effectively staff-only.
         discordIdentity:
           allOf:
             - $ref: "#/components/schemas/DiscordIdentitySummary"
@@ -12088,7 +12125,7 @@ components:
             $ref: "#/components/schemas/DiscordDoctorServerMember"
     DiscordDoctorServerMember:
       type: object
-      required: [discordUserId, username, displayName, avatar, joinedAt, member, membershipStatus, protected, kick, kickRefusal]
+      required: [discordUserId, username, displayName, avatar, joinedAt, member, membershipStatus, inactivityReason, protected, kick, kickRefusal]
       properties:
         discordUserId:
           type: string
@@ -12111,6 +12148,11 @@ components:
           allOf:
             - $ref: "#/components/schemas/MembershipStatus"
           nullable: true
+        inactivityReason:
+          allOf:
+            - $ref: "#/components/schemas/InactivityReason"
+          nullable: true
+          description: The linked Member's Inactivity Reason when they are inactive; null otherwise.
         protected:
           type: boolean
         kick:
@@ -12132,12 +12174,16 @@ components:
           type: string
     DiscordDoctorMissingMember:
       type: object
-      required: [member, membershipStatus, linkStatus, discordUserId, discordUsername, autoJoinPending]
+      required: [member, membershipStatus, inactivityReason, linkStatus, discordUserId, discordUsername, autoJoinPending]
       properties:
         member:
           $ref: "#/components/schemas/DiscordDoctorMemberSummary"
         membershipStatus:
           $ref: "#/components/schemas/MembershipStatus"
+        inactivityReason:
+          allOf:
+            - $ref: "#/components/schemas/InactivityReason"
+          nullable: true
         linkStatus:
           type: string
           enum: [linked, pending, never_linked]

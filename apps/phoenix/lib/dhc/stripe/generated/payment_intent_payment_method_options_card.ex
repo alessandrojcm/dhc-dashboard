@@ -14,9 +14,11 @@ defmodule Dhc.Stripe.PaymentIntentPaymentMethodOptionsCard do
           request_overcapture: String.t() | nil,
           request_three_d_secure: String.t() | nil,
           require_cvc_recollection: boolean | nil,
+          setup_credential_usage: String.t() | nil,
           setup_future_usage: String.t() | nil,
           statement_descriptor_suffix_kana: String.t() | nil,
-          statement_descriptor_suffix_kanji: String.t() | nil
+          statement_descriptor_suffix_kanji: String.t() | nil,
+          stored_credential_usage: String.t() | nil
         }
 
   defstruct [
@@ -30,9 +32,11 @@ defmodule Dhc.Stripe.PaymentIntentPaymentMethodOptionsCard do
     :request_overcapture,
     :request_three_d_secure,
     :require_cvc_recollection,
+    :setup_credential_usage,
     :setup_future_usage,
     :statement_descriptor_suffix_kana,
-    :statement_descriptor_suffix_kanji
+    :statement_descriptor_suffix_kanji,
+    :stored_credential_usage
   ]
 
   @doc false
@@ -67,9 +71,11 @@ defmodule Dhc.Stripe.PaymentIntentPaymentMethodOptionsCard do
       request_overcapture: {:enum, ["if_available", "never"]},
       request_three_d_secure: {:enum, ["any", "automatic", "challenge"]},
       require_cvc_recollection: :boolean,
+      setup_credential_usage: {:enum, ["installment", "recurring", "unscheduled"]},
       setup_future_usage: {:enum, ["none", "off_session", "on_session"]},
       statement_descriptor_suffix_kana: :string,
-      statement_descriptor_suffix_kanji: :string
+      statement_descriptor_suffix_kanji: :string,
+      stored_credential_usage: {:enum, ["installment", "recurring", "unscheduled"]}
     ]
   end
 end

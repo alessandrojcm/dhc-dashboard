@@ -19,6 +19,7 @@ defmodule Dhc.Stripe.Product do
           shippable: boolean | nil,
           statement_descriptor: String.t() | nil,
           tax_code: Dhc.Stripe.TaxCode.t() | String.t() | nil,
+          tax_details: Dhc.Stripe.TaxProductTaxDetailsResourceTaxDetails.t() | nil,
           unit_label: String.t() | nil,
           updated: integer,
           url: String.t() | nil
@@ -40,6 +41,7 @@ defmodule Dhc.Stripe.Product do
     :shippable,
     :statement_descriptor,
     :tax_code,
+    :tax_details,
     :unit_label,
     :updated,
     :url
@@ -66,6 +68,7 @@ defmodule Dhc.Stripe.Product do
       shippable: :boolean,
       statement_descriptor: :string,
       tax_code: {:union, [:string, {Dhc.Stripe.TaxCode, :t}]},
+      tax_details: {Dhc.Stripe.TaxProductTaxDetailsResourceTaxDetails, :t},
       unit_label: :string,
       updated: {:integer, "unix-time"},
       url: :string

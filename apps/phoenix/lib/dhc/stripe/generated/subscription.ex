@@ -56,6 +56,7 @@ defmodule Dhc.Stripe.Subscription do
           schedule: Dhc.Stripe.SubscriptionSchedule.t() | String.t() | nil,
           start_date: integer,
           status: String.t(),
+          status_details: Dhc.Stripe.SubscriptionsResourceStatusDetailsPublic.t() | nil,
           test_clock: Dhc.Stripe.TestHelpersTestClock.t() | String.t() | nil,
           transfer_data: Dhc.Stripe.SubscriptionTransferData.t() | nil,
           trial_end: integer | nil,
@@ -107,6 +108,7 @@ defmodule Dhc.Stripe.Subscription do
     :schedule,
     :start_date,
     :status,
+    :status_details,
     :test_clock,
     :transfer_data,
     :trial_end,
@@ -177,6 +179,7 @@ defmodule Dhc.Stripe.Subscription do
            "trialing",
            "unpaid"
          ]},
+      status_details: {Dhc.Stripe.SubscriptionsResourceStatusDetailsPublic, :t},
       test_clock: {:union, [:string, {Dhc.Stripe.TestHelpersTestClock, :t}]},
       transfer_data: {Dhc.Stripe.SubscriptionTransferData, :t},
       trial_end: {:integer, "unix-time"},

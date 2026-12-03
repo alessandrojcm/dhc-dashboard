@@ -4,7 +4,8 @@ defmodule Dhc.Stripe.PaymentMethodDetailsAlma do
   """
 
   @type t :: %__MODULE__{
-          installments: Dhc.Stripe.AlmaInstallments.t() | nil,
+          installments:
+            Dhc.Stripe.PaymentFlowsPrivatePaymentMethodsAlmaDetailsResourceInstallments.t() | nil,
           transaction_id: String.t() | nil
         }
 
@@ -15,6 +16,10 @@ defmodule Dhc.Stripe.PaymentMethodDetailsAlma do
   def __fields__(type \\ :t)
 
   def __fields__(:t) do
-    [installments: {Dhc.Stripe.AlmaInstallments, :t}, transaction_id: :string]
+    [
+      installments:
+        {Dhc.Stripe.PaymentFlowsPrivatePaymentMethodsAlmaDetailsResourceInstallments, :t},
+      transaction_id: :string
+    ]
   end
 end

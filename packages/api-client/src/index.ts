@@ -1101,6 +1101,7 @@ export type {
 	MembersOptionsResponse,
 	MembersOptionsResponses,
 	MembershipStatus,
+	InactivityReason,
 	MembershipPauseRequest,
 	MembershipPauseData,
 	MembershipPauseError,

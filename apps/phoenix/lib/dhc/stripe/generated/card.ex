@@ -34,7 +34,8 @@ defmodule Dhc.Stripe.Card do
           object: String.t(),
           regulated_status: String.t() | nil,
           status: String.t() | nil,
-          tokenization_method: String.t() | nil
+          tokenization_method: String.t() | nil,
+          wallet: Dhc.Stripe.TokenCardWallet.t() | nil
         }
 
   defstruct [
@@ -68,7 +69,8 @@ defmodule Dhc.Stripe.Card do
     :object,
     :regulated_status,
     :status,
-    :tokenization_method
+    :tokenization_method,
+    :wallet
   ]
 
   @doc false
@@ -107,7 +109,8 @@ defmodule Dhc.Stripe.Card do
       object: {:const, "card"},
       regulated_status: {:enum, ["regulated", "unregulated"]},
       status: :string,
-      tokenization_method: :string
+      tokenization_method: :string,
+      wallet: {Dhc.Stripe.TokenCardWallet, :t}
     ]
   end
 end

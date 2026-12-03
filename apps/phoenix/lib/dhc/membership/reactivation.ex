@@ -33,6 +33,17 @@ defmodule Dhc.Membership.Reactivation do
   * SEPA settles asynchronously: a confirmed intent reports `processing`,
     which surfaces as a pending outcome, not a failure.
 
+  A leftover `unpaid` membership subscription (`attrs.unpaid_subscriptions`,
+  from `Dhc.Membership`'s guard) is written off once the saved method and
+  prices are known and before anything is created: it is cancelled — with
+  `Dhc.Membership.InactivityReason.unpaid_write_off_comment/0`, so a
+  reactivation that then fails still reads as payment failed rather than
+  cancelled — and only then are its open invoices marked uncollectible
+  (marking first would return the subscription to `active`). Each step
+  carries a key derived from the subscription or invoice id, and the guard
+  hands back written-off subscriptions on a retry so invoices a failed
+  attempt left open are still marked.
+
   Retries are idempotent: every mutating call carries an idempotency key
   derived from member id + requested start date (+ call suffix), so a replay
   returns Stripe's stored response instead of duplicating subscriptions. The
@@ -48,6 +59,7 @@ defmodule Dhc.Membership.Reactivation do
   """
 
   alias Dhc.Membership.BillingAnchors
+  alias Dhc.Membership.InactivityReason
   alias Dhc.Stripe.LookupKeys
   alias Dhc.Stripe.Operations
   alias Dhc.Stripe.SubscriptionPayment
@@ -75,6 +87,7 @@ defmodule Dhc.Membership.Reactivation do
     result =
       with {:ok, payment_method_id} <- find_saved_sepa_method(customer_id),
            {:ok, prices} <- membership_prices(),
+           :ok <- write_off_unpaid_subscriptions(attrs),
            {:ok, monthly, monthly_created?} <-
              existing_or_create_subscription(
                :monthly,
@@ -500,6 +513,69 @@ defmodule Dhc.Membership.Reactivation do
 
       _ ->
         {:error, {:invalid_price_response, lookup_key}}
+    end
+  end
+
+  defp write_off_unpaid_subscriptions(attrs) do
+    attrs
+    |> Map.get(:unpaid_subscriptions, [])
+    |> each_until_error(&write_off_unpaid_subscription/1)
+  end
+
+  defp write_off_unpaid_subscription(%{"id" => subscription_id} = subscription) do
+    with :ok <- cancel_unpaid_subscription(subscription),
+         {:ok, invoice_ids} <- open_invoice_ids(subscription_id) do
+      each_until_error(invoice_ids, &mark_invoice_uncollectible/1)
+    end
+  end
+
+  # Runs `step` over `items` in order, stopping at the first error.
+  defp each_until_error(items, step) do
+    Enum.reduce_while(items, :ok, fn item, :ok ->
+      case step.(item) do
+        :ok -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  # Already cancelled by an earlier attempt: only its invoices remain.
+  defp cancel_unpaid_subscription(%{"status" => "canceled"}), do: :ok
+
+  defp cancel_unpaid_subscription(%{"id" => subscription_id}) do
+    form = %{
+      "invoice_now" => false,
+      "prorate" => false,
+      "cancellation_details[comment]" => InactivityReason.unpaid_write_off_comment()
+    }
+
+    case Operations.delete_subscriptions_subscription_exposed_id(subscription_id, form,
+           idempotency_key: "membership-write-off:#{subscription_id}:cancel"
+         ) do
+      {:ok, _subscription} -> :ok
+      {:error, reason} -> {:error, {:unpaid_subscription_cancel_failed, subscription_id, reason}}
+    end
+  end
+
+  defp open_invoice_ids(subscription_id) do
+    case Operations.get_invoices(%{}, subscription: subscription_id, status: "open", limit: 100) do
+      {:ok, %{"data" => invoices}} when is_list(invoices) ->
+        {:ok, Enum.map(invoices, & &1["id"])}
+
+      {:error, reason} ->
+        {:error, {:open_invoice_lookup_failed, subscription_id, reason}}
+
+      other ->
+        {:error, {:open_invoice_lookup_failed, subscription_id, other}}
+    end
+  end
+
+  defp mark_invoice_uncollectible(invoice_id) do
+    case Operations.post_invoices_invoice_mark_uncollectible(invoice_id, %{},
+           idempotency_key: "membership-write-off:#{invoice_id}:mark-uncollectible"
+         ) do
+      {:ok, _invoice} -> :ok
+      {:error, reason} -> {:error, {:invoice_write_off_failed, invoice_id, reason}}
     end
   end
 

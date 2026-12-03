@@ -380,6 +380,69 @@ defmodule DhcWeb.MembersControllerTest do
       assert names == ["Active", "Paused"]
     end
 
+    test "reads the Inactivity Reason only for inactive members", %{conn: conn} do
+      insert_member(first_name: "Active", is_active: true)
+      insert_member(first_name: "Cancelled", is_active: false, inactivity_reason: :cancelled)
+      insert_member(first_name: "Failed", is_active: false, inactivity_reason: :payment_failed)
+      insert_member(first_name: "Unclassified", is_active: false)
+
+      members =
+        conn
+        |> put_req_header("authorization", "Bearer admin-token")
+        |> get("/api/members")
+        |> json_response(200)
+        |> get_in(["data", "members"])
+
+      reasons = Map.new(members, &{&1["firstName"], &1["inactivityReason"]})
+
+      assert reasons == %{
+               "Active" => nil,
+               "Cancelled" => "cancelled",
+               "Failed" => "payment_failed",
+               "Unclassified" => "unknown"
+             }
+    end
+
+    test "inactivityReason narrows inactive rows only", %{conn: conn} do
+      insert_member(first_name: "Active", is_active: true)
+      insert_member(first_name: "Cancelled", is_active: false, inactivity_reason: :cancelled)
+      insert_member(first_name: "Failed", is_active: false, inactivity_reason: :payment_failed)
+      insert_member(first_name: "Unclassified", is_active: false)
+
+      names = fn params ->
+        build_conn()
+        |> put_req_header("authorization", "Bearer admin-token")
+        |> get("/api/members", params)
+        |> json_response(200)
+        |> get_in(["data", "members"])
+        |> Enum.map(& &1["firstName"])
+        |> Enum.sort()
+      end
+
+      assert names.(membershipStatus: "inactive", inactivityReason: "payment_failed") == [
+               "Failed"
+             ]
+
+      assert names.(membershipStatus: "inactive", inactivityReason: "cancelled,unknown") == [
+               "Cancelled",
+               "Unclassified"
+             ]
+
+      assert names.(membershipStatus: "active,inactive", inactivityReason: "cancelled") == [
+               "Active",
+               "Cancelled"
+             ]
+
+      assert names.(inactivityReason: "") == ["Active", "Cancelled", "Failed", "Unclassified"]
+
+      invalid =
+        conn
+        |> put_req_header("authorization", "Bearer admin-token")
+        |> get("/api/members", inactivityReason: "lapsed")
+
+      assert json_response(invalid, 400)
+    end
+
     test "absent or empty membershipStatus returns all statuses", %{conn: conn} do
       insert_member(first_name: "Active", last_name: "Member", is_active: true)
       insert_member(first_name: "Inactive", last_name: "Member", is_active: false)
@@ -1127,7 +1190,8 @@ defmodule DhcWeb.MembersControllerTest do
       auth_user_id: Keyword.get(attrs, :auth_user_id),
       email: Keyword.get(attrs, :email),
       phone_number: Keyword.get(attrs, :phone_number),
-      customer_id: Keyword.get(attrs, :customer_id)
+      customer_id: Keyword.get(attrs, :customer_id),
+      inactivity_reason: Keyword.get(attrs, :inactivity_reason)
     )
   end
 

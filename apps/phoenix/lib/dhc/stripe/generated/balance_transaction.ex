@@ -121,6 +121,8 @@ defmodule Dhc.Stripe.BalanceTransaction do
            "issuing_authorization_hold",
            "issuing_authorization_release",
            "issuing_dispute",
+           "issuing_dispute_provisional_credit",
+           "issuing_dispute_provisional_credit_reversal",
            "issuing_transaction",
            "obligation_outbound",
            "obligation_reversal_inbound",

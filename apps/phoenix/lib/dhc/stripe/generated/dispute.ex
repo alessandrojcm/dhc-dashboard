@@ -13,6 +13,7 @@ defmodule Dhc.Stripe.Dispute do
           evidence: Dhc.Stripe.DisputeEvidence.t(),
           evidence_details: Dhc.Stripe.DisputeEvidenceDetails.t(),
           id: String.t(),
+          intended_submission_method: String.t() | nil,
           is_charge_refundable: boolean,
           livemode: boolean,
           metadata: map,
@@ -33,6 +34,7 @@ defmodule Dhc.Stripe.Dispute do
     :evidence,
     :evidence_details,
     :id,
+    :intended_submission_method,
     :is_charge_refundable,
     :livemode,
     :metadata,
@@ -60,6 +62,8 @@ defmodule Dhc.Stripe.Dispute do
       evidence: {Dhc.Stripe.DisputeEvidence, :t},
       evidence_details: {Dhc.Stripe.DisputeEvidenceDetails, :t},
       id: :string,
+      intended_submission_method:
+        {:enum, ["manual", "prefer_manual", "prefer_smart_disputes", "smart_disputes"]},
       is_charge_refundable: :boolean,
       livemode: :boolean,
       metadata: :map,
@@ -70,6 +74,8 @@ defmodule Dhc.Stripe.Dispute do
       status:
         {:enum,
          [
+           "appeal_needs_response",
+           "appeal_under_review",
            "lost",
            "needs_response",
            "prevented",

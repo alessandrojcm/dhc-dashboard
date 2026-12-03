@@ -3,9 +3,12 @@ defmodule Dhc.Stripe.RestrictionsParam do
   Provides struct and type for a RestrictionsParam
   """
 
-  @type t :: %__MODULE__{brands_blocked: [String.t()] | nil}
+  @type t :: %__MODULE__{
+          brands_blocked: [String.t()] | nil,
+          funding_types_blocked: [String.t()] | nil
+        }
 
-  defstruct [:brands_blocked]
+  defstruct [:brands_blocked, :funding_types_blocked]
 
   @doc false
   @spec __fields__(atom) :: keyword
@@ -15,7 +18,8 @@ defmodule Dhc.Stripe.RestrictionsParam do
     [
       brands_blocked: [
         enum: ["american_express", "discover_global_network", "mastercard", "visa"]
-      ]
+      ],
+      funding_types_blocked: [enum: ["credit", "debit", "prepaid"]]
     ]
   end
 end

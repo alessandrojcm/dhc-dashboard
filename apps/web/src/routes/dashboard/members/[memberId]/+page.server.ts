@@ -73,6 +73,7 @@ export const load: PageServerLoad = async (event) => {
 				id: params.memberId,
 				subscription_paused_until: memberProfile.subscriptionPausedUntil,
 				membership_status: memberProfile.membershipStatus,
+				inactivity_reason: memberProfile.inactivityReason,
 				discordIdentity: memberProfile.discordIdentity,
 			},
 			canUpdate,

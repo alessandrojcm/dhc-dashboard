@@ -5,6 +5,7 @@ defmodule Dhc.Stripe.SubscriptionItemCreateParams do
 
   @type t :: %__MODULE__{
           billing_thresholds: Dhc.Stripe.ItemBillingThresholdsParam.t() | String.t() | nil,
+          current_trial: Dhc.Stripe.CurrentTrialParam.t() | nil,
           discounts: String.t() | [map] | nil,
           metadata: map | nil,
           price: String.t() | nil,
@@ -15,6 +16,7 @@ defmodule Dhc.Stripe.SubscriptionItemCreateParams do
 
   defstruct [
     :billing_thresholds,
+    :current_trial,
     :discounts,
     :metadata,
     :price,
@@ -30,6 +32,7 @@ defmodule Dhc.Stripe.SubscriptionItemCreateParams do
   def __fields__(:t) do
     [
       billing_thresholds: {:union, [{Dhc.Stripe.ItemBillingThresholdsParam, :t}, const: ""]},
+      current_trial: {Dhc.Stripe.CurrentTrialParam, :t},
       discounts: {:union, [{:const, ""}, [:map]]},
       metadata: :map,
       price: :string,

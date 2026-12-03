@@ -12,6 +12,7 @@ defmodule Dhc.Stripe.AccountSettings do
           invoices: Dhc.Stripe.AccountInvoicesSettings.t() | nil,
           payments: Dhc.Stripe.AccountPaymentsSettings.t(),
           payouts: Dhc.Stripe.AccountPayoutSettings.t() | nil,
+          paypay_payments: Dhc.Stripe.AccountPaypayPaymentsSettings.t() | nil,
           sepa_debit_payments: Dhc.Stripe.AccountSepaDebitPaymentsSettings.t() | nil,
           treasury: Dhc.Stripe.AccountTreasurySettings.t() | nil
         }
@@ -25,6 +26,7 @@ defmodule Dhc.Stripe.AccountSettings do
     :invoices,
     :payments,
     :payouts,
+    :paypay_payments,
     :sepa_debit_payments,
     :treasury
   ]
@@ -43,6 +45,7 @@ defmodule Dhc.Stripe.AccountSettings do
       invoices: {Dhc.Stripe.AccountInvoicesSettings, :t},
       payments: {Dhc.Stripe.AccountPaymentsSettings, :t},
       payouts: {Dhc.Stripe.AccountPayoutSettings, :t},
+      paypay_payments: {Dhc.Stripe.AccountPaypayPaymentsSettings, :t},
       sepa_debit_payments: {Dhc.Stripe.AccountSepaDebitPaymentsSettings, :t},
       treasury: {Dhc.Stripe.AccountTreasurySettings, :t}
     ]
