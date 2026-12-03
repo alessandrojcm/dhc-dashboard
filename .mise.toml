@@ -11,8 +11,8 @@
 
 [tools]
 node = "26"          # SvelteKit + Cloudflare Workers
-erlang = "29"         # OTP 29 supported by Elixir 1.20.5
-elixir = "1.20.5"     # Phoenix (mix.exs requires ~> 1.15)
+erlang = "29.1.3"           # exact OTP patch: CI/Docker caches key on this file
+elixir = "1.20.5-otp-29"    # Elixir build compiled for OTP 29 (mix.exs requires ~> 1.20)
 pnpm = "12"
 fnox = "latest"
 entire = "0.13.1"
