@@ -4,7 +4,7 @@ defmodule Dhc.Stripe.SubscriptionDetailsParams do
   """
 
   @type t :: %__MODULE__{
-          billing_cycle_anchor: integer | String.t() | nil,
+          billing_cycle_anchor: Dhc.Stripe.BillingCycleAnchorParam.t() | nil,
           billing_mode: Dhc.Stripe.BillingMode.t() | nil,
           billing_schedules: String.t() | [map] | nil,
           cancel_at: integer | String.t() | nil,
@@ -13,6 +13,7 @@ defmodule Dhc.Stripe.SubscriptionDetailsParams do
           default_tax_rates: String.t() | [String.t()] | nil,
           items: [Dhc.Stripe.SubscriptionItemUpdateParams.t()] | nil,
           metadata: map | String.t() | nil,
+          pause: Dhc.Stripe.SubscriptionDetailsPauseParams.t() | nil,
           proration_behavior: String.t() | nil,
           proration_date: integer | nil,
           resume_at: String.t() | nil,
@@ -30,6 +31,7 @@ defmodule Dhc.Stripe.SubscriptionDetailsParams do
     :default_tax_rates,
     :items,
     :metadata,
+    :pause,
     :proration_behavior,
     :proration_date,
     :resume_at,
@@ -43,7 +45,7 @@ defmodule Dhc.Stripe.SubscriptionDetailsParams do
 
   def __fields__(:t) do
     [
-      billing_cycle_anchor: {:union, enum: ["now", "unchanged"], integer: "unix-time"},
+      billing_cycle_anchor: {Dhc.Stripe.BillingCycleAnchorParam, :t},
       billing_mode: {Dhc.Stripe.BillingMode, :t},
       billing_schedules: {:union, [{:const, ""}, [:map]]},
       cancel_at:
@@ -56,6 +58,7 @@ defmodule Dhc.Stripe.SubscriptionDetailsParams do
       default_tax_rates: {:union, [{:const, ""}, [:string]]},
       items: [{Dhc.Stripe.SubscriptionItemUpdateParams, :t}],
       metadata: {:union, [:map, const: ""]},
+      pause: {Dhc.Stripe.SubscriptionDetailsPauseParams, :t},
       proration_behavior: {:enum, ["always_invoice", "create_prorations", "none"]},
       proration_date: {:integer, "unix-time"},
       resume_at: {:const, "now"},

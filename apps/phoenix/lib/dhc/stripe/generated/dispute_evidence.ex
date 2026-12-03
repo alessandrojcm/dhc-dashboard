@@ -5,6 +5,7 @@ defmodule Dhc.Stripe.DisputeEvidence do
 
   @type t :: %__MODULE__{
           access_activity_log: String.t() | nil,
+          appeal: Dhc.Stripe.DisputeAppeal.t() | nil,
           billing_address: String.t() | nil,
           cancellation_policy: Dhc.Stripe.File.t() | String.t() | nil,
           cancellation_policy_disclosure: String.t() | nil,
@@ -36,6 +37,7 @@ defmodule Dhc.Stripe.DisputeEvidence do
 
   defstruct [
     :access_activity_log,
+    :appeal,
     :billing_address,
     :cancellation_policy,
     :cancellation_policy_disclosure,
@@ -72,6 +74,7 @@ defmodule Dhc.Stripe.DisputeEvidence do
   def __fields__(:t) do
     [
       access_activity_log: :string,
+      appeal: {Dhc.Stripe.DisputeAppeal, :t},
       billing_address: :string,
       cancellation_policy: {:union, [:string, {Dhc.Stripe.File, :t}]},
       cancellation_policy_disclosure: :string,

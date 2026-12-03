@@ -70,7 +70,10 @@ const guardianName = $derived(
 					Status
 				</dt>
 				<dd class="mt-1 flex flex-wrap items-center gap-2">
-					<MemberStatusBadge status={member.membershipStatus} />
+					<MemberStatusBadge
+						status={member.membershipStatus}
+						inactivityReason={member.inactivityReason}
+					/>
 					{#if member.membershipStatus === "paused" && member.subscriptionPausedUntil}
 						<span class="text-xs text-muted-foreground">
 							until {formatDate(member.subscriptionPausedUntil)}

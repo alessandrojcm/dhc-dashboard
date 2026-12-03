@@ -18,6 +18,7 @@ defmodule Dhc.MemberFixtures do
     * `:customer_id` - override the Stripe customer id (default: auto-generated)
     * `:last_payment_date` - set the member profile's last payment date
     * `:is_active` - set the user profile's active flag
+    * `:inactivity_reason` - set the user profile's stored Inactivity Reason
     * `:gender` - set the user profile's gender (default: `"man (cis)"`)
     * `:date_of_birth` - set the user profile's date of birth (default: `~D[1990-01-01]`)
     * `:preferred_weapon` - set the member profile's weapon array (default: `["longsword"]`)
@@ -63,6 +64,7 @@ defmodule Dhc.MemberFixtures do
         gender: Map.get(attrs, :gender, "man (cis)"),
         pronouns: Map.get(attrs, :pronouns, "he/him"),
         is_active: Map.get(attrs, :is_active, true),
+        inactivity_reason: Map.get(attrs, :inactivity_reason),
         customer_id: customer_id,
         social_media_consent: Map.get(attrs, :social_media_consent, "no"),
         medical_conditions: Map.get(attrs, :medical_conditions)

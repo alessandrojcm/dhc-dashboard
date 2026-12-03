@@ -10,6 +10,7 @@ defmodule Dhc.Membership do
   import Ecto.Query
 
   alias Dhc.Auth
+  alias Dhc.Membership.InactivityReason
   alias Dhc.Membership.Reactivation
   alias Dhc.MemberProfiles.MemberProfile
   alias Dhc.Members
@@ -35,9 +36,11 @@ defmodule Dhc.Membership do
           | :no_saved_payment_method
           | :stripe_error
 
-  # A subscription covers its price when active or awaiting a future start
-  # (`trialing`) — same coverage rule the Stripe sync applies (ALE-250).
-  @covering_statuses ["active", "trialing"]
+  # A subscription covers its price when active, awaiting a future start
+  # (`trialing`) or past due while Stripe retries a failed payment — the
+  # same coverage rule the Stripe sync applies (ALE-250; see
+  # `Dhc.StripeSync`'s `@covering_statuses` for why `past_due` covers).
+  @covering_statuses ["active", "trialing", "past_due"]
 
   # Stripe returns terminal subscription history when listed with
   # `status=all`. A canceled subscription can retain stale pause_collection
@@ -80,7 +83,11 @@ defmodule Dhc.Membership do
   Reactivates an inactive member by ensuring they have live monthly + annual
   membership subscriptions against their saved SEPA payment method (ALE-251).
   If one subscription is still active, it is reused and only the lapsed one is
-  recreated.
+  recreated. A leftover `unpaid` membership subscription is written off
+  (cancelled, its open invoices marked uncollectible) just before the new
+  subscriptions are created, so old debt is not collected and no duplicate
+  subscription appears. Reactivation is offered whatever the Member's
+  Inactivity Reason.
 
   Stripe is the source of truth (ADR-0008): the guard lists the customer's
   live subscriptions, so a member whose local `is_active` flag lags behind a
@@ -95,7 +102,7 @@ defmodule Dhc.Membership do
     with {:ok, member} <- load_member_customer(member_id),
          {:ok, parsed_start_date} <- parse_start_date(start_date),
          {:ok, annual_fee_mode} <- parse_annual_fee_mode(attrs["annualFeeMode"]),
-         {:ok, existing_subscriptions} <-
+         {:ok, existing_subscriptions, unpaid_subscriptions} <-
            ensure_reactivatable(member.customer_id, Date.to_iso8601(parsed_start_date)),
          {:ok, result} <-
            Reactivation.activate(%{
@@ -104,7 +111,8 @@ defmodule Dhc.Membership do
              operator_principal_id: Map.get(attrs, "operatorPrincipalId"),
              start_date: parsed_start_date,
              annual_fee_mode: annual_fee_mode,
-             existing_subscriptions: existing_subscriptions
+             existing_subscriptions: existing_subscriptions,
+             unpaid_subscriptions: unpaid_subscriptions
            }) do
       restore_member_access(member_id, member.profile_id)
       {:ok, result}
@@ -291,6 +299,11 @@ defmodule Dhc.Membership do
   # start date) are exempt: an identical retry must reach Stripe's idempotency
   # layer and replay the stored responses instead of being rejected — this is
   # also what recovers a partially-completed reactivation.
+  #
+  # Leftover `unpaid` membership subscriptions are returned too, for the
+  # command to write off before it creates replacements, together with ones
+  # an earlier attempt already cancelled as a write-off (their open invoices
+  # may still need marking uncollectible).
   defp ensure_reactivatable(customer_id, start_date_iso) do
     case list_customer_subscriptions(customer_id) do
       {:ok, subscriptions} ->
@@ -310,7 +323,7 @@ defmodule Dhc.Membership do
             {:error, :membership_active}
 
           true ->
-            {:ok, existing_subscriptions}
+            {:ok, existing_subscriptions, unpaid_write_off_subscriptions(subscriptions)}
         end
 
       {:error, :stripe_error} = error ->
@@ -352,6 +365,19 @@ defmodule Dhc.Membership do
     membership_price_subscription?(subscription) and
       Map.get(subscription, "status") not in @terminal_statuses and
       not is_nil(Map.get(subscription, "pause_collection"))
+  end
+
+  defp unpaid_write_off_subscriptions(subscriptions) do
+    Enum.filter(subscriptions, fn subscription ->
+      membership_price_subscription?(subscription) and
+        (Map.get(subscription, "status") == "unpaid" or written_off?(subscription))
+    end)
+  end
+
+  defp written_off?(subscription) do
+    Map.get(subscription, "status") == "canceled" and
+      get_in(subscription, ["cancellation_details", "comment"]) ==
+        InactivityReason.unpaid_write_off_comment()
   end
 
   defp covering_membership_subscription?(subscription) do

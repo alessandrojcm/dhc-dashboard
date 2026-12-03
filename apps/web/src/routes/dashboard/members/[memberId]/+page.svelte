@@ -50,6 +50,7 @@ import {
 	membersShowQueryKey,
 } from "@dhc/api-client";
 import ReactivateMemberDialog from "#lib/components/ui/reactivate-member-dialog.svelte";
+import MemberStatusBadge from "../member-status-badge.svelte";
 import { SocialMediaConsent } from "#lib/types.js";
 import MemberRoles from "#lib/components/members/member-roles.svelte";
 
@@ -660,7 +661,14 @@ let reactivatingMemberId = $state<string | null>(null);
 				<Card.Content class="space-y-4">
 					<div class="flex items-center justify-between gap-3">
 						<span class="text-sm font-medium">Subscription</span>
-						{#if pausedUntil?.isAfter(dayjs())}
+						{#if memberIsInactive}
+							<MemberStatusBadge
+								status="inactive"
+								inactivityReason={isOwnProfile
+									? null
+									: data.member.inactivity_reason}
+							/>
+						{:else if pausedUntil?.isAfter(dayjs())}
 							<Badge variant="secondary">
 								Paused until {pausedUntil.format("MMM D, YYYY")}
 							</Badge>

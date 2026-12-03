@@ -10,6 +10,7 @@ defmodule Dhc.Membership.ReactivationTest do
 
   use ExUnit.Case, async: true
 
+  alias Dhc.Membership.InactivityReason
   alias Dhc.Membership.Reactivation
   alias Dhc.Stripe.LookupKeys
   alias Dhc.StripeHTTPStub
@@ -245,6 +246,84 @@ defmodule Dhc.Membership.ReactivationTest do
     end
   end
 
+  describe "activate/1 leftover unpaid subscription" do
+    test "cancels it as a write-off, then marks its open invoices uncollectible, before creating" do
+      test_pid = self()
+      stub_write_off(test_pid, ["in_old_1", "in_old_2"])
+
+      stub_subscriptions(fn kind, _params ->
+        send(test_pid, {:step, {:create, kind}})
+        paid_subscription(kind)
+      end)
+
+      assert {:ok, %{paymentState: "succeeded"}} =
+               activate(unpaid_subscriptions: [%{"id" => "sub_old", "status" => "unpaid"}])
+
+      assert drain_steps() == [
+               {:cancel, "sub_old", "membership-write-off:sub_old:cancel"},
+               {:list_open_invoices, "sub_old"},
+               {:mark_uncollectible, "in_old_1",
+                "membership-write-off:in_old_1:mark-uncollectible"},
+               {:mark_uncollectible, "in_old_2",
+                "membership-write-off:in_old_2:mark-uncollectible"},
+               {:create, "monthly"},
+               {:create, "annual"}
+             ]
+
+      assert_received {:cancel_params, params}
+      assert params["invoice_now"] == "false"
+      assert params["prorate"] == "false"
+
+      assert params["cancellation_details[comment]"] ==
+               InactivityReason.unpaid_write_off_comment()
+    end
+
+    test "a retry after a cancelled write-off only marks the invoices still open" do
+      test_pid = self()
+      stub_write_off(test_pid, ["in_old_1"])
+      stub_subscriptions(fn kind, _params -> paid_subscription(kind) end)
+
+      already_cancelled = %{
+        "id" => "sub_old",
+        "status" => "canceled",
+        "cancellation_details" => %{"comment" => InactivityReason.unpaid_write_off_comment()}
+      }
+
+      assert {:ok, _result} = activate(unpaid_subscriptions: [already_cancelled])
+
+      assert [
+               {:list_open_invoices, "sub_old"},
+               {:mark_uncollectible, "in_old_1", _key}
+             ] = drain_steps()
+    end
+
+    test "writes nothing off when the reactivation cannot go on to create subscriptions" do
+      StripeHTTPStub.stub("GET", "/v1/customers/#{@customer_id}/payment_methods", fn conn ->
+        StripeHTTPStub.json(conn, %{"object" => "list", "data" => []})
+      end)
+
+      StripeHTTPStub.stub("DELETE", "/v1/subscriptions/sub_old", fn _conn ->
+        flunk("cancelled the unpaid subscription without a saved payment method")
+      end)
+
+      assert {:error, :no_saved_payment_method} =
+               activate(unpaid_subscriptions: [%{"id" => "sub_old", "status" => "unpaid"}])
+    end
+
+    test "stops before creating when the write-off fails" do
+      StripeHTTPStub.stub("DELETE", "/v1/subscriptions/sub_old", fn conn ->
+        StripeHTTPStub.stripe_error(conn, 500)
+      end)
+
+      StripeHTTPStub.stub("POST", "/v1/subscriptions", fn _conn ->
+        flunk("created a subscription while the unpaid one is still live")
+      end)
+
+      assert {:error, :stripe_error} =
+               activate(unpaid_subscriptions: [%{"id" => "sub_old", "status" => "unpaid"}])
+    end
+  end
+
   # ALE-423: the amounts read tells the operator the dates each subscription
   # is anchored to; they must be the anchors the command sends Stripe.
   describe "preview_amounts/4 billing starts" do
@@ -379,6 +458,39 @@ defmodule Dhc.Membership.ReactivationTest do
     send(test_pid, {:key, StripeHTTPStub.header(conn, "idempotency-key")})
     [_, _, _, id, "confirm"] = String.split(conn.request_path, "/")
     StripeHTTPStub.json(conn, %{"id" => id, "status" => "succeeded"})
+  end
+
+  defp stub_write_off(test_pid, open_invoice_ids) do
+    StripeHTTPStub.stub("DELETE", "/v1/subscriptions/sub_old", fn conn ->
+      key = StripeHTTPStub.header(conn, "idempotency-key")
+      send(test_pid, {:step, {:cancel, "sub_old", key}})
+      send(test_pid, {:cancel_params, StripeHTTPStub.form(conn)})
+      StripeHTTPStub.json(conn, %{"id" => "sub_old", "status" => "canceled"})
+    end)
+
+    StripeHTTPStub.stub("GET", "/v1/invoices", fn conn ->
+      query = StripeHTTPStub.query(conn)
+      assert query["status"] == "open"
+      send(test_pid, {:step, {:list_open_invoices, query["subscription"]}})
+      data = Enum.map(open_invoice_ids, &%{"id" => &1, "status" => "open"})
+      StripeHTTPStub.json(conn, %{"object" => "list", "data" => data})
+    end)
+
+    for invoice_id <- open_invoice_ids do
+      StripeHTTPStub.stub("POST", "/v1/invoices/#{invoice_id}/mark_uncollectible", fn conn ->
+        key = StripeHTTPStub.header(conn, "idempotency-key")
+        send(test_pid, {:step, {:mark_uncollectible, invoice_id, key}})
+        StripeHTTPStub.json(conn, %{"id" => invoice_id, "status" => "uncollectible"})
+      end)
+    end
+  end
+
+  defp drain_steps(steps \\ []) do
+    receive do
+      {:step, step} -> drain_steps([step | steps])
+    after
+      0 -> Enum.reverse(steps)
+    end
   end
 
   defp drain_keys(keys \\ []) do

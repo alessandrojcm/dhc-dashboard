@@ -8,7 +8,7 @@ defmodule Dhc.Stripe.PaymentMethodDetailsCardWallet do
           apple_pay: map | nil,
           dynamic_last4: String.t() | nil,
           google_pay: map | nil,
-          link: map | nil,
+          link: Dhc.Stripe.PaymentMethodDetailsCardWalletLink.t() | nil,
           masterpass: Dhc.Stripe.PaymentMethodDetailsCardWalletMasterpass.t() | nil,
           samsung_pay: map | nil,
           type: String.t(),
@@ -37,7 +37,7 @@ defmodule Dhc.Stripe.PaymentMethodDetailsCardWallet do
       apple_pay: :map,
       dynamic_last4: :string,
       google_pay: :map,
-      link: :map,
+      link: {Dhc.Stripe.PaymentMethodDetailsCardWalletLink, :t},
       masterpass: {Dhc.Stripe.PaymentMethodDetailsCardWalletMasterpass, :t},
       samsung_pay: :map,
       type:

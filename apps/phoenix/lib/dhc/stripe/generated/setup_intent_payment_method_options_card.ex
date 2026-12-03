@@ -6,10 +6,11 @@ defmodule Dhc.Stripe.SetupIntentPaymentMethodOptionsCard do
   @type t :: %__MODULE__{
           mandate_options: Dhc.Stripe.SetupIntentPaymentMethodOptionsCardMandateOptions.t() | nil,
           network: String.t() | nil,
-          request_three_d_secure: String.t() | nil
+          request_three_d_secure: String.t() | nil,
+          setup_credential_usage: String.t() | nil
         }
 
-  defstruct [:mandate_options, :network, :request_three_d_secure]
+  defstruct [:mandate_options, :network, :request_three_d_secure, :setup_credential_usage]
 
   @doc false
   @spec __fields__(atom) :: keyword
@@ -35,7 +36,8 @@ defmodule Dhc.Stripe.SetupIntentPaymentMethodOptionsCard do
            "unknown",
            "visa"
          ]},
-      request_three_d_secure: {:enum, ["any", "automatic", "challenge"]}
+      request_three_d_secure: {:enum, ["any", "automatic", "challenge"]},
+      setup_credential_usage: {:enum, ["installment", "recurring", "unscheduled"]}
     ]
   end
 end

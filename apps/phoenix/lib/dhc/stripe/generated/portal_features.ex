@@ -8,6 +8,7 @@ defmodule Dhc.Stripe.PortalFeatures do
           invoice_history: Dhc.Stripe.PortalInvoiceList.t(),
           payment_method_update: Dhc.Stripe.PortalPaymentMethodUpdate.t(),
           subscription_cancel: Dhc.Stripe.PortalSubscriptionCancel.t(),
+          subscription_pause: Dhc.Stripe.PortalSubscriptionPause.t(),
           subscription_update: Dhc.Stripe.PortalSubscriptionUpdate.t()
         }
 
@@ -16,6 +17,7 @@ defmodule Dhc.Stripe.PortalFeatures do
     :invoice_history,
     :payment_method_update,
     :subscription_cancel,
+    :subscription_pause,
     :subscription_update
   ]
 
@@ -29,6 +31,7 @@ defmodule Dhc.Stripe.PortalFeatures do
       invoice_history: {Dhc.Stripe.PortalInvoiceList, :t},
       payment_method_update: {Dhc.Stripe.PortalPaymentMethodUpdate, :t},
       subscription_cancel: {Dhc.Stripe.PortalSubscriptionCancel, :t},
+      subscription_pause: {Dhc.Stripe.PortalSubscriptionPause, :t},
       subscription_update: {Dhc.Stripe.PortalSubscriptionUpdate, :t}
     ]
   end

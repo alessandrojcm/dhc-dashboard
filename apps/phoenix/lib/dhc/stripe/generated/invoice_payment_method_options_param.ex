@@ -7,10 +7,7 @@ defmodule Dhc.Stripe.InvoicePaymentMethodOptionsParam do
           bank_transfer: Dhc.Stripe.BankTransferParam.t() | nil,
           financial_connections: Dhc.Stripe.InvoiceLinkedAccountOptionsParam.t() | nil,
           funding_type: String.t() | nil,
-          mandate_options:
-            Dhc.Stripe.InvoicePaymentMethodOptionsMandateOptionsParam.t()
-            | Dhc.Stripe.MandateOptionsParam.t()
-            | nil,
+          mandate_options: Dhc.Stripe.MandateOptionsParam.t() | nil,
           preferred_language: String.t() | nil,
           verification_method: String.t() | nil
         }
@@ -33,12 +30,7 @@ defmodule Dhc.Stripe.InvoicePaymentMethodOptionsParam do
       bank_transfer: {Dhc.Stripe.BankTransferParam, :t},
       financial_connections: {Dhc.Stripe.InvoiceLinkedAccountOptionsParam, :t},
       funding_type: :string,
-      mandate_options:
-        {:union,
-         [
-           {Dhc.Stripe.InvoicePaymentMethodOptionsMandateOptionsParam, :t},
-           {Dhc.Stripe.MandateOptionsParam, :t}
-         ]},
+      mandate_options: {Dhc.Stripe.MandateOptionsParam, :t},
       preferred_language: {:enum, ["de", "en", "fr", "nl"]},
       verification_method: {:enum, ["automatic", "instant", "microdeposits"]}
     ]

@@ -15,6 +15,10 @@ defmodule Dhc.Stripe.SetupIntentPaymentMethodOptions do
             | Dhc.Stripe.SetupIntentTypeSpecificPaymentMethodOptionsClient.t()
             | nil,
           bizum: map | Dhc.Stripe.SetupIntentTypeSpecificPaymentMethodOptionsClient.t() | nil,
+          blik:
+            Dhc.Stripe.SetupIntentPaymentMethodOptionsBlik.t()
+            | Dhc.Stripe.SetupIntentTypeSpecificPaymentMethodOptionsClient.t()
+            | nil,
           card:
             Dhc.Stripe.SetupIntentPaymentMethodOptionsCard.t()
             | Dhc.Stripe.SetupIntentTypeSpecificPaymentMethodOptionsClient.t()
@@ -57,6 +61,7 @@ defmodule Dhc.Stripe.SetupIntentPaymentMethodOptions do
     :amazon_pay,
     :bacs_debit,
     :bizum,
+    :blik,
     :card,
     :card_present,
     :klarna,
@@ -90,6 +95,12 @@ defmodule Dhc.Stripe.SetupIntentPaymentMethodOptions do
            {Dhc.Stripe.SetupIntentTypeSpecificPaymentMethodOptionsClient, :t}
          ]},
       bizum: {:union, [:map, {Dhc.Stripe.SetupIntentTypeSpecificPaymentMethodOptionsClient, :t}]},
+      blik:
+        {:union,
+         [
+           {Dhc.Stripe.SetupIntentPaymentMethodOptionsBlik, :t},
+           {Dhc.Stripe.SetupIntentTypeSpecificPaymentMethodOptionsClient, :t}
+         ]},
       card:
         {:union,
          [

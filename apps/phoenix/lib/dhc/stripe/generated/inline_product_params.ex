@@ -10,10 +10,20 @@ defmodule Dhc.Stripe.InlineProductParams do
           name: String.t(),
           statement_descriptor: String.t() | nil,
           tax_code: String.t() | nil,
+          tax_details: Dhc.Stripe.TaxDetails.t() | nil,
           unit_label: String.t() | nil
         }
 
-  defstruct [:active, :id, :metadata, :name, :statement_descriptor, :tax_code, :unit_label]
+  defstruct [
+    :active,
+    :id,
+    :metadata,
+    :name,
+    :statement_descriptor,
+    :tax_code,
+    :tax_details,
+    :unit_label
+  ]
 
   @doc false
   @spec __fields__(atom) :: keyword
@@ -27,6 +37,7 @@ defmodule Dhc.Stripe.InlineProductParams do
       name: :string,
       statement_descriptor: :string,
       tax_code: :string,
+      tax_details: {Dhc.Stripe.TaxDetails, :t},
       unit_label: :string
     ]
   end

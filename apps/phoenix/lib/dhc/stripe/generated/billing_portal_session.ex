@@ -4,6 +4,7 @@ defmodule Dhc.Stripe.BillingPortalSession do
   """
 
   @type t :: %__MODULE__{
+          after_expiration: Dhc.Stripe.PortalAfterExpiration.t() | nil,
           configuration: Dhc.Stripe.BillingPortalConfiguration.t() | String.t(),
           created: integer,
           customer: String.t(),
@@ -19,6 +20,7 @@ defmodule Dhc.Stripe.BillingPortalSession do
         }
 
   defstruct [
+    :after_expiration,
     :configuration,
     :created,
     :customer,
@@ -39,6 +41,7 @@ defmodule Dhc.Stripe.BillingPortalSession do
 
   def __fields__(:t) do
     [
+      after_expiration: {Dhc.Stripe.PortalAfterExpiration, :t},
       configuration: {:union, [:string, {Dhc.Stripe.BillingPortalConfiguration, :t}]},
       created: {:integer, "unix-time"},
       customer: :string,

@@ -646,24 +646,33 @@ defmodule Dhc.Auth do
   socket tokens in the same transaction. After that transaction commits, all
   established sockets for the affected Principals are disconnected. Restoring
   access never creates a Session.
+
+  The Inactivity Reason (`Dhc.Membership.InactivityReason`) is written in the
+  same update: losing access stores `opts[:inactivity_reason]` (`:unknown`
+  when omitted), and restoring access clears it.
   """
-  @spec apply_member_access(Ecto.UUID.t() | [Ecto.UUID.t()], boolean()) ::
+  @spec apply_member_access(Ecto.UUID.t() | [Ecto.UUID.t()], boolean(), keyword()) ::
           :ok | {:error, term()}
-  def apply_member_access(profile_id, is_active)
+  def apply_member_access(profile_id_or_ids, is_active, opts \\ [])
+
+  def apply_member_access(profile_id, is_active, opts)
       when is_binary(profile_id) and is_boolean(is_active) do
-    apply_member_access([profile_id], is_active)
+    apply_member_access([profile_id], is_active, opts)
   end
 
-  def apply_member_access(profile_ids, is_active)
+  def apply_member_access(profile_ids, is_active, opts)
       when is_list(profile_ids) and is_boolean(is_active) do
     if not is_active and Repo.in_transaction?() do
       {:error, :nested_transaction}
     else
-      apply_member_access_outside_transaction(profile_ids, is_active)
+      inactivity_reason =
+        if is_active, do: nil, else: Keyword.get(opts, :inactivity_reason, :unknown)
+
+      apply_member_access_outside_transaction(profile_ids, is_active, inactivity_reason)
     end
   end
 
-  defp apply_member_access_outside_transaction(profile_ids, is_active) do
+  defp apply_member_access_outside_transaction(profile_ids, is_active, inactivity_reason) do
     profile_ids = Enum.uniq(profile_ids)
 
     Repo.transaction(fn ->
@@ -683,7 +692,13 @@ defmodule Dhc.Auth do
       if length(profiles) != length(profile_ids), do: Repo.rollback(:not_found)
 
       from(p in UserProfile, where: p.id in ^profile_ids)
-      |> Repo.update_all(set: [is_active: is_active, updated_at: DateTime.utc_now(:second)])
+      |> Repo.update_all(
+        set: [
+          is_active: is_active,
+          inactivity_reason: inactivity_reason,
+          updated_at: DateTime.utc_now(:second)
+        ]
+      )
 
       principal_ids =
         profiles

@@ -4,6 +4,7 @@ import {
 	type DiscordDoctorKickResult,
 	type DiscordDoctorMemberSummary,
 	type DiscordDoctorServerMember,
+	type InactivityReason,
 	type MembershipStatus,
 } from "@dhc/api-client";
 import { createQuery, keepPreviousData } from "@tanstack/svelte-query";
@@ -31,6 +32,7 @@ import { onMount } from "svelte";
 import { formatDublinDate } from "#lib/club-calendar.js";
 import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 import { Badge } from "#lib/components/ui/badge/index.js";
+import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 import { Button } from "#lib/components/ui/button/index.js";
 import { createSvelteTable } from "#lib/components/ui/data-table/index.js";
 import { Input } from "#lib/components/ui/input/index.js";
@@ -45,6 +47,10 @@ import {
 } from "#lib/components/ui/toggle-group/index.js";
 import { Textarea } from "#lib/components/ui/textarea/index.js";
 import { cn } from "#lib/utils.js";
+import {
+	inactiveStatusLabel,
+	inactivityReasonLabel,
+} from "#lib/membership/inactivity-reason.js";
 import { createKickReview, type ServerBucket } from "./kick-review.svelte.js";
 
 type DoctorView = "server" | "members";
@@ -84,6 +90,16 @@ const membershipStyles = {
 	paused: "border-secondary bg-secondary/25 text-foreground",
 	inactive: "border-destructive/30 bg-destructive/10 text-destructive",
 } satisfies Record<MembershipStatus, string>;
+
+// The status pill names an inactive Member's Inactivity Reason too.
+function statusPill(row: {
+	membershipStatus: MembershipStatus | null;
+	inactivityReason: InactivityReason | null;
+}): string {
+	return row.membershipStatus === "inactive"
+		? inactiveStatusLabel(row.inactivityReason)
+		: (row.membershipStatus ?? "");
+}
 
 const linkStatusLabels = {
 	linked: "Linked",
@@ -615,7 +631,7 @@ async function refreshMembers() {
 																		membershipStyles[row.membershipStatus],
 																	)}
 																>
-																	{row.membershipStatus}
+																	{statusPill(row)}
 																</Badge>
 															{:else}
 																<span class="text-sm text-muted-foreground"
@@ -736,7 +752,7 @@ async function refreshMembers() {
 													membershipStyles[row.membershipStatus],
 												)}
 											>
-												{row.membershipStatus}
+												{statusPill(row)}
 											</Badge>
 										</Table.Cell>
 										<Table.Cell class="p-4 sm:p-5">
@@ -801,8 +817,8 @@ async function refreshMembers() {
 					<UserMinus class="size-5" />
 				</div>
 				<AlertDialog.Title>
-					Kick {kickReview.targets.length}
-					{kickReview.targets.length === 1 ? "account" : "accounts"} from the server?
+					Kick {kick.selected.length}
+					{kick.selected.length === 1 ? "account" : "accounts"} from the server?
 				</AlertDialog.Title>
 				<AlertDialog.Description class="leading-6">
 					Kicks run immediately and are logged to the Discord audit log only —
@@ -836,18 +852,48 @@ async function refreshMembers() {
 					class="rounded-xl border border-destructive/25 bg-destructive/5 p-4"
 				>
 					<h3 class="text-sm font-bold text-foreground">
-						Will be kicked ({kickReview.targets.length})
+						Will be kicked ({kick.selected.length} of {kickReview.targets
+							.length})
 					</h3>
+					{#if kickReview.targets.some((row) => row.inactivityReason === "payment_failed")}
+						<p class="mt-1 text-xs leading-5 text-muted-foreground">
+							Members whose payment failed are not ticked: the club may
+							reactivate them. Tick them to kick them too.
+						</p>
+					{/if}
 					<ul class="mt-3 space-y-2">
 						{#each kickReview.targets as row (row.discordUserId)}
-							<li class="rounded-lg border border-border bg-background p-3">
-								<p class="font-semibold text-foreground">{row.displayName}</p>
-								<p class="text-xs text-muted-foreground">@{row.username}</p>
-								{#if row.member}
-									<p class="mt-1 text-xs text-muted-foreground">
-										Member match: {fullName(row.member)}
-									</p>
-								{/if}
+							{@const checkboxId = `discord-kick-${row.discordUserId}`}
+							<li
+								class="flex items-start gap-3 rounded-lg border border-border bg-background p-3"
+							>
+								<Checkbox
+									id={checkboxId}
+									bind:checked={
+										() => kick.isTicked(row),
+										(checked) => kick.setTicked(row, checked)
+									}
+									disabled={kick.pending}
+									class="mt-1"
+								/>
+								<Label for={checkboxId} class="block min-w-0 font-normal">
+									<span class="block font-semibold text-foreground"
+										>{row.displayName}</span
+									>
+									<span class="block text-xs text-muted-foreground"
+										>@{row.username}</span
+									>
+									{#if row.member}
+										<span class="mt-1 block text-xs text-muted-foreground">
+											Member match: {fullName(row.member)}
+										</span>
+									{/if}
+									{#if row.inactivityReason}
+										<Badge variant="outline" class="mt-1.5">
+											{inactivityReasonLabel(row.inactivityReason)}
+										</Badge>
+									{/if}
+								</Label>
 							</li>
 						{/each}
 					</ul>
@@ -911,7 +957,7 @@ async function refreshMembers() {
 				<AlertDialog.Cancel disabled={kick.pending}>Cancel</AlertDialog.Cancel>
 				<Button
 					variant="destructive"
-					disabled={kick.pending}
+					disabled={kick.pending || kick.selected.length === 0}
 					onclick={kick.submit}
 				>
 					{#if kick.pending}
@@ -919,8 +965,8 @@ async function refreshMembers() {
 						Kicking…
 					{:else}
 						<UserMinus aria-hidden="true" />
-						Kick {kickReview.targets.length}
-						{kickReview.targets.length === 1 ? "account" : "accounts"}
+						Kick {kick.selected.length}
+						{kick.selected.length === 1 ? "account" : "accounts"}
 					{/if}
 				</Button>
 			</AlertDialog.Footer>

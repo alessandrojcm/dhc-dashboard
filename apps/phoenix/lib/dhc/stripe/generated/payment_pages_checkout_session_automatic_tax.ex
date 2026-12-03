@@ -4,13 +4,14 @@ defmodule Dhc.Stripe.PaymentPagesCheckoutSessionAutomaticTax do
   """
 
   @type t :: %__MODULE__{
+          address_collection_precision: String.t() | nil,
           enabled: boolean,
           liability: Dhc.Stripe.ConnectAccountReference.t() | nil,
           provider: String.t() | nil,
           status: String.t() | nil
         }
 
-  defstruct [:enabled, :liability, :provider, :status]
+  defstruct [:address_collection_precision, :enabled, :liability, :provider, :status]
 
   @doc false
   @spec __fields__(atom) :: keyword
@@ -18,6 +19,7 @@ defmodule Dhc.Stripe.PaymentPagesCheckoutSessionAutomaticTax do
 
   def __fields__(:t) do
     [
+      address_collection_precision: {:enum, ["full", "minimal"]},
       enabled: :boolean,
       liability: {Dhc.Stripe.ConnectAccountReference, :t},
       provider: :string,

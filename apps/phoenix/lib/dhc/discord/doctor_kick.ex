@@ -24,6 +24,9 @@ defmodule Dhc.Discord.DoctorKick do
           required(:bot) => boolean(),
           required(:protected) => boolean(),
           required(:membership_status) => :active | :paused | :inactive | nil,
+          # Shown beside the status; it never changes what may be kicked
+          # (staff choose which inactive Members to tick).
+          optional(:inactivity_reason) => Dhc.Membership.InactivityReason.t() | nil,
           optional(atom()) => term()
         }
 

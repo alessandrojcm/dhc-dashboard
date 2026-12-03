@@ -10,6 +10,10 @@
  * builds the administrator's name, and shows the reason Phoenix actually
  * wrote (`auditReason`) once a kick returns. Phoenix re-decides every target
  * when the request arrives.
+ *
+ * Staff tick which offered accounts to kick. A review starts with every
+ * target ticked except Members whose Inactivity Reason is `payment_failed`:
+ * the club wants those back, so they are listed but left for staff to tick.
  */
 import {
 	discordDoctorKickMutation,
@@ -39,9 +43,14 @@ export type KickSkip = {
 
 export type KickReviewState = {
 	bucket: KickableBucket;
+	/** Every account Phoenix offers for this kick, ticked or not. */
 	targets: DiscordDoctorServerMember[];
 	skipped: KickSkip[];
 };
+
+function tickedByDefault(row: DiscordDoctorServerMember): boolean {
+	return row.inactivityReason !== "payment_failed";
+}
 
 export type KickReviewNotify = {
 	success(message: string): void;
@@ -78,6 +87,7 @@ export function createKickReview(
 	let open = $state(false);
 	let review = $state<KickReviewState | null>(null);
 	let note = $state("");
+	let ticked = $state<string[]>([]);
 	let results = $state<Record<string, DiscordDoctorKickResult>>({});
 	let latestRows = $state<DiscordDoctorServerMember[]>([]);
 
@@ -105,8 +115,24 @@ export function createKickReview(
 
 	function begin(next: KickReviewState) {
 		review = next;
+		ticked = next.targets
+			.filter(tickedByDefault)
+			.map((row) => row.discordUserId);
 		note = "";
 		open = true;
+	}
+
+	function isTicked(row: DiscordDoctorServerMember): boolean {
+		return ticked.includes(row.discordUserId);
+	}
+
+	function setTicked(row: DiscordDoctorServerMember, next: boolean) {
+		const others = ticked.filter((id) => id !== row.discordUserId);
+		ticked = next ? [...others, row.discordUserId] : others;
+	}
+
+	function selectedTargets(): DiscordDoctorServerMember[] {
+		return review?.targets.filter(isTicked) ?? [];
 	}
 
 	function startSingle(bucket: ServerBucket, row: DiscordDoctorServerMember) {
@@ -131,16 +157,17 @@ export function createKickReview(
 		open = next;
 		if (!next) {
 			review = null;
+			ticked = [];
 			note = "";
 		}
 	}
 
 	async function submit() {
-		const current = review;
-		if (!current || current.targets.length === 0) return;
+		const targets = selectedTargets();
+		if (targets.length === 0) return;
 		const trimmed = note.trim();
 		const body: DiscordDoctorKickRequest = {
-			discordUserIds: current.targets.map((row) => row.discordUserId),
+			discordUserIds: targets.map((row) => row.discordUserId),
 			...(trimmed && { note: trimmed }),
 		};
 		try {
@@ -150,9 +177,10 @@ export function createKickReview(
 				next[result.discordUserId] = result;
 			}
 			results = next;
-			latestRows = current.targets;
+			latestRows = targets;
 			open = false;
 			review = null;
+			ticked = [];
 			note = "";
 			notify.success("Kick request completed");
 			deps.onKicked?.();
@@ -168,6 +196,8 @@ export function createKickReview(
 		bulkLabel,
 		startSingle,
 		startBulk,
+		isTicked,
+		setTicked,
 		setOpen,
 		submit,
 		get open() {
@@ -175,6 +205,10 @@ export function createKickReview(
 		},
 		get review(): KickReviewState | null {
 			return review;
+		},
+		/** The ticked targets: what a submit sends. */
+		get selected(): DiscordDoctorServerMember[] {
+			return selectedTargets();
 		},
 		get note() {
 			return note;

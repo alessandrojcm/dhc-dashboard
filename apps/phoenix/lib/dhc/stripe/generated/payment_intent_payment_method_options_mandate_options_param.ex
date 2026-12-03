@@ -8,6 +8,7 @@ defmodule Dhc.Stripe.PaymentIntentPaymentMethodOptionsMandateOptionsParam do
           amount_type: String.t() | nil,
           custom_mandate_url: String.t() | nil,
           end_date: String.t() | nil,
+          expires_at: integer | nil,
           interval_description: String.t() | nil,
           payment_schedule: String.t() | nil,
           payments_per_period: integer | String.t() | nil,
@@ -20,6 +21,7 @@ defmodule Dhc.Stripe.PaymentIntentPaymentMethodOptionsMandateOptionsParam do
     :amount_type,
     :custom_mandate_url,
     :end_date,
+    :expires_at,
     :interval_description,
     :payment_schedule,
     :payments_per_period,
@@ -37,6 +39,7 @@ defmodule Dhc.Stripe.PaymentIntentPaymentMethodOptionsMandateOptionsParam do
       amount_type: {:enum, ["", "fixed", "maximum"]},
       custom_mandate_url: {:union, [:string, const: ""]},
       end_date: {:union, [:string, const: ""]},
+      expires_at: {:integer, "unix-time"},
       interval_description: :string,
       payment_schedule:
         {:enum,

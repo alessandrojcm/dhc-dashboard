@@ -354,11 +354,16 @@ defmodule Dhc.Discord do
         first_name: profile.first_name,
         last_name: profile.last_name,
         is_active: profile.is_active,
+        stored_inactivity_reason: profile.inactivity_reason,
         subscription_paused_until: member.subscription_paused_until
       }
     )
     |> Repo.all()
-    |> Enum.map(&Map.put(&1, :membership_status, membership_status(&1)))
+    |> Enum.map(fn member ->
+      member
+      |> Map.put(:membership_status, membership_status(member))
+      |> Map.put(:inactivity_reason, inactivity_reason(member))
+    end)
   end
 
   defp active_discord_identities do
@@ -465,6 +470,7 @@ defmodule Dhc.Discord do
       joined_at: guild_member.joined_at,
       member: member_summary(member),
       membership_status: member && member.membership_status,
+      inactivity_reason: member && member.inactivity_reason,
       protected: protected
     }
 
@@ -498,6 +504,7 @@ defmodule Dhc.Discord do
         %{
           member: member_summary(member),
           membership_status: member.membership_status,
+          inactivity_reason: member.inactivity_reason,
           link_status: link_status,
           discord_user_id: discord_user_id,
           discord_username: discord_username,
@@ -537,6 +544,13 @@ defmodule Dhc.Discord do
   end
 
   defp membership_status(_member), do: :active
+
+  # Read only for inactive Members; one the sync has not classified yet is
+  # `:unknown`.
+  defp inactivity_reason(%{is_active: false, stored_inactivity_reason: reason}),
+    do: reason || :unknown
+
+  defp inactivity_reason(_member), do: nil
 
   defp sorted_bucket(grouped, bucket) do
     grouped

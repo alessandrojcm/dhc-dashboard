@@ -6,6 +6,7 @@ defmodule Dhc.Stripe.SubscriptionItemUpdateParams do
   @type t :: %__MODULE__{
           billing_thresholds: Dhc.Stripe.ItemBillingThresholdsParam.t() | String.t() | nil,
           clear_usage: boolean | nil,
+          current_trial: Dhc.Stripe.CurrentTrialParam.t() | nil,
           deleted: boolean | nil,
           discounts: String.t() | [map] | nil,
           id: String.t() | nil,
@@ -19,6 +20,7 @@ defmodule Dhc.Stripe.SubscriptionItemUpdateParams do
   defstruct [
     :billing_thresholds,
     :clear_usage,
+    :current_trial,
     :deleted,
     :discounts,
     :id,
@@ -37,6 +39,7 @@ defmodule Dhc.Stripe.SubscriptionItemUpdateParams do
     [
       billing_thresholds: {:union, [{Dhc.Stripe.ItemBillingThresholdsParam, :t}, const: ""]},
       clear_usage: :boolean,
+      current_trial: {Dhc.Stripe.CurrentTrialParam, :t},
       deleted: :boolean,
       discounts: {:union, [{:const, ""}, [:map]]},
       id: :string,

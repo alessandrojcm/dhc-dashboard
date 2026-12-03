@@ -6,7 +6,6 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
   @type t :: %__MODULE__{
           acss_debit:
             Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsParam.t()
             | Dhc.Stripe.SetupIntentPaymentMethodOptionsParam.t()
             | String.t()
             | nil,
@@ -18,61 +17,41 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
           amount_includes_iof: String.t() | nil,
           app_id: String.t() | nil,
           ares_trans_status: String.t() | nil,
-          au_becs_debit:
-            Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsParam.t()
-            | String.t()
-            | nil,
+          au_becs_debit: Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t() | String.t() | nil,
           bacs_debit:
             Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsParam.t()
             | Dhc.Stripe.SetupIntentPaymentMethodOptionsParam.t()
             | String.t()
             | nil,
           bancontact: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
-          bank_transfer: Dhc.Stripe.BankTransferParam.t() | nil,
           billie: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           billing_agreement_id: String.t() | nil,
           bizum: map | String.t() | nil,
-          blik: Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t() | String.t() | nil,
+          blik:
+            Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t()
+            | Dhc.Stripe.SetupIntentPaymentMethodOptionsParam.t()
+            | String.t()
+            | nil,
           boleto: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           capture_method: String.t() | nil,
           card:
-            Dhc.Stripe.PaymentIntentParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsParam.t()
-            | Dhc.Stripe.SetupIntentParam.t()
-            | String.t()
-            | nil,
+            Dhc.Stripe.PaymentIntentParam.t() | Dhc.Stripe.SetupIntentParam.t() | String.t() | nil,
           card_present: map | Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
-          cashapp:
-            Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsParam.t()
-            | String.t()
-            | nil,
+          cashapp: Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t() | String.t() | nil,
           client: String.t() | nil,
+          company_details: Dhc.Stripe.CompanyDetailsParam.t() | String.t() | nil,
           confirmation_number: String.t() | nil,
           crypto: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           cryptogram: String.t(),
-          currency: String.t() | nil,
           customer_balance:
-            Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsParam.t()
-            | String.t()
-            | nil,
-          demo_pay: Dhc.Stripe.PaymentMethodOptionsParam.t() | nil,
+            Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t() | String.t() | nil,
           electronic_commerce_indicator: String.t() | nil,
-          eps:
-            Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsParam.t()
-            | String.t()
-            | nil,
+          eps: Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t() | String.t() | nil,
           exemption_indicator: String.t() | nil,
           expires_after_days: integer | String.t() | nil,
           expires_after_seconds: integer | nil,
           expires_at: integer | String.t() | nil,
-          financial_connections: Dhc.Stripe.LinkedAccountOptionsParam.t() | nil,
           fpx: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
-          funding_type: String.t() | nil,
           giropay: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           grabpay: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           ideal: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
@@ -86,17 +65,8 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
             | nil,
           konbini: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           kr_card: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
-          link:
-            map
-            | Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsParam.t()
-            | String.t()
-            | nil,
-          mandate_options:
-            Dhc.Stripe.MandateOptionsParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsMandateOptionsParam.t()
-            | Dhc.Stripe.SetupIntentPaymentMethodOptionsMandateOptionsParam.t()
-            | nil,
+          link: map | Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t() | String.t() | nil,
+          mandate_options: Dhc.Stripe.PaymentMethodOptionsMandateOptionsParam.t() | nil,
           mb_way: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           mobilepay: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           multibanco: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
@@ -111,9 +81,9 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
           payco: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           paynow: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           paypal: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
+          paypay: map | String.t() | nil,
           payto:
             Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsParam.t()
             | Dhc.Stripe.SetupIntentPaymentMethodOptionsParam.t()
             | String.t()
             | nil,
@@ -143,33 +113,26 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
           scalapay: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           sepa_debit:
             Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsParam.t()
             | Dhc.Stripe.SetupIntentPaymentMethodOptionsParam.t()
             | String.t()
             | nil,
+          sequra: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           setup_future_usage: String.t() | nil,
           sofort: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           statement_descriptor_suffix_kana: String.t() | nil,
           statement_descriptor_suffix_kanji: String.t() | nil,
           subscriptions: String.t() | [map] | nil,
           sunbit: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
-          swish:
-            Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsParam.t()
-            | String.t()
-            | nil,
-          target_date: String.t() | nil,
+          swish: Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t() | String.t() | nil,
           tos_shown_and_accepted: boolean | nil,
           transaction_id: String.t(),
           twint: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           upi: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           us_bank_account:
             Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam.t()
-            | Dhc.Stripe.PaymentMethodOptionsParam.t()
             | Dhc.Stripe.SetupIntentPaymentMethodOptionsParam.t()
             | String.t()
             | nil,
-          verification_method: String.t() | nil,
           version: String.t(),
           wechat_pay: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil,
           zip: Dhc.Stripe.PaymentMethodOptionsParam.t() | String.t() | nil
@@ -188,7 +151,6 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
     :au_becs_debit,
     :bacs_debit,
     :bancontact,
-    :bank_transfer,
     :billie,
     :billing_agreement_id,
     :bizum,
@@ -199,21 +161,18 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
     :card_present,
     :cashapp,
     :client,
+    :company_details,
     :confirmation_number,
     :crypto,
     :cryptogram,
-    :currency,
     :customer_balance,
-    :demo_pay,
     :electronic_commerce_indicator,
     :eps,
     :exemption_indicator,
     :expires_after_days,
     :expires_after_seconds,
     :expires_at,
-    :financial_connections,
     :fpx,
-    :funding_type,
     :giropay,
     :grabpay,
     :ideal,
@@ -238,6 +197,7 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
     :payco,
     :paynow,
     :paypal,
+    :paypay,
     :payto,
     :pix,
     :preferred_language,
@@ -260,6 +220,7 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
     :satispay,
     :scalapay,
     :sepa_debit,
+    :sequra,
     :setup_future_usage,
     :sofort,
     :statement_descriptor_suffix_kana,
@@ -267,13 +228,11 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
     :subscriptions,
     :sunbit,
     :swish,
-    :target_date,
     :tos_shown_and_accepted,
     :transaction_id,
     :twint,
     :upi,
     :us_bank_account,
-    :verification_method,
     :version,
     :wechat_pay,
     :zip
@@ -289,7 +248,6 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
         {:union,
          [
            {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsParam, :t},
            {Dhc.Stripe.SetupIntentPaymentMethodOptionsParam, :t},
            const: ""
          ]},
@@ -302,26 +260,25 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
       app_id: :string,
       ares_trans_status: {:enum, ["A", "C", "I", "N", "R", "U", "Y"]},
       au_becs_debit:
-        {:union,
-         [
-           {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsParam, :t},
-           const: ""
-         ]},
+        {:union, [{Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t}, const: ""]},
       bacs_debit:
         {:union,
          [
            {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsParam, :t},
            {Dhc.Stripe.SetupIntentPaymentMethodOptionsParam, :t},
            const: ""
          ]},
       bancontact: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
-      bank_transfer: {Dhc.Stripe.BankTransferParam, :t},
       billie: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
       billing_agreement_id: :string,
       bizum: {:union, [:map, const: ""]},
-      blik: {:union, [{Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t}, const: ""]},
+      blik:
+        {:union,
+         [
+           {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t},
+           {Dhc.Stripe.SetupIntentPaymentMethodOptionsParam, :t},
+           const: ""
+         ]},
       boleto: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
       capture_method:
         {:enum,
@@ -370,38 +327,6 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
            "",
            "",
            "",
-           "",
-           "",
-           "",
-           "",
-           "",
-           "",
-           "",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
-           "manual",
            "manual",
            "manual",
            "manual",
@@ -456,48 +381,23 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
          ]},
       card:
         {:union,
-         [
-           {Dhc.Stripe.PaymentIntentParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsParam, :t},
-           {Dhc.Stripe.SetupIntentParam, :t},
-           const: ""
-         ]},
+         [{Dhc.Stripe.PaymentIntentParam, :t}, {Dhc.Stripe.SetupIntentParam, :t}, const: ""]},
       card_present: {:union, [:map, {Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
-      cashapp:
-        {:union,
-         [
-           {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsParam, :t},
-           const: ""
-         ]},
+      cashapp: {:union, [{Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t}, const: ""]},
       client: {:enum, ["android", "ios", "web"]},
+      company_details: {:union, [{Dhc.Stripe.CompanyDetailsParam, :t}, const: ""]},
       confirmation_number: {:union, [:string, const: ""]},
       crypto: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
       cryptogram: :string,
-      currency: {:enum, ["cad", "usd"]},
       customer_balance:
-        {:union,
-         [
-           {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsParam, :t},
-           const: ""
-         ]},
-      demo_pay: {Dhc.Stripe.PaymentMethodOptionsParam, :t},
+        {:union, [{Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t}, const: ""]},
       electronic_commerce_indicator: {:enum, ["01", "02", "05", "06", "07"]},
-      eps:
-        {:union,
-         [
-           {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsParam, :t},
-           const: ""
-         ]},
+      eps: {:union, [{Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t}, const: ""]},
       exemption_indicator: {:enum, ["low_risk", "none"]},
       expires_after_days: {:union, [:integer, const: ""]},
       expires_after_seconds: :integer,
       expires_at: {:union, const: "", integer: "unix-time"},
-      financial_connections: {Dhc.Stripe.LinkedAccountOptionsParam, :t},
       fpx: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
-      funding_type: {:const, "bank_transfer"},
       giropay: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
       grabpay: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
       ideal: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
@@ -513,21 +413,8 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
          ]},
       konbini: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
       kr_card: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
-      link:
-        {:union,
-         [
-           :map,
-           {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsParam, :t},
-           const: ""
-         ]},
-      mandate_options:
-        {:union,
-         [
-           {Dhc.Stripe.MandateOptionsParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsMandateOptionsParam, :t},
-           {Dhc.Stripe.SetupIntentPaymentMethodOptionsMandateOptionsParam, :t}
-         ]},
+      link: {:union, [:map, {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t}, const: ""]},
+      mandate_options: {Dhc.Stripe.PaymentMethodOptionsMandateOptionsParam, :t},
       mb_way: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
       mobilepay: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
       multibanco: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
@@ -542,11 +429,11 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
       payco: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
       paynow: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
       paypal: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
+      paypay: {:union, [:map, const: ""]},
       payto:
         {:union,
          [
            {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsParam, :t},
            {Dhc.Stripe.SetupIntentPaymentMethodOptionsParam, :t},
            const: ""
          ]},
@@ -694,10 +581,10 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
         {:union,
          [
            {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsParam, :t},
            {Dhc.Stripe.SetupIntentPaymentMethodOptionsParam, :t},
            const: ""
          ]},
+      sequra: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
       setup_future_usage:
         {:enum,
          [
@@ -741,8 +628,6 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
            "",
            "",
            "",
-           "",
-           "",
            "none",
            "none",
            "none",
@@ -852,58 +737,6 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
            "none",
            "none",
            "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "none",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
-           "off_session",
            "off_session",
            "off_session",
            "off_session",
@@ -954,13 +787,6 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
            "off_session",
            "off_session",
            "off_session",
-           "on_session",
-           "on_session",
-           "on_session",
-           "on_session",
-           "on_session",
-           "on_session",
-           "on_session",
            "on_session",
            "on_session",
            "on_session",
@@ -981,14 +807,7 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
       statement_descriptor_suffix_kanji: :string,
       subscriptions: {:union, [{:const, ""}, [:map]]},
       sunbit: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
-      swish:
-        {:union,
-         [
-           {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsParam, :t},
-           const: ""
-         ]},
-      target_date: :string,
+      swish: {:union, [{Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t}, const: ""]},
       tos_shown_and_accepted: :boolean,
       transaction_id: :string,
       twint: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
@@ -997,12 +816,9 @@ defmodule Dhc.Stripe.PaymentMethodOptionsParam do
         {:union,
          [
            {Dhc.Stripe.PaymentIntentPaymentMethodOptionsParam, :t},
-           {Dhc.Stripe.PaymentMethodOptionsParam, :t},
            {Dhc.Stripe.SetupIntentPaymentMethodOptionsParam, :t},
            const: ""
          ]},
-      verification_method:
-        {:enum, ["automatic", "automatic", "instant", "instant", "microdeposits"]},
       version: {:enum, ["1.0.2", "2.1.0", "2.2.0", "2.3.0", "2.3.1"]},
       wechat_pay: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]},
       zip: {:union, [{Dhc.Stripe.PaymentMethodOptionsParam, :t}, const: ""]}

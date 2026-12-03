@@ -77,6 +77,7 @@ defmodule DhcWeb.MembersJSON do
       medicalConditions: member.medical_conditions,
       subscriptionPausedUntil: member.subscription_paused_until,
       membershipStatus: member.membership_status,
+      inactivityReason: Map.get(member, :inactivity_reason),
       discordIdentity: discord_identity(Map.get(member, :discord_identity))
     }
   end

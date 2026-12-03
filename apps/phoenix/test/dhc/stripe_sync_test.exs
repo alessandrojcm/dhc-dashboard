@@ -347,18 +347,19 @@ defmodule Dhc.StripeSync.RepositoryMarkCustomerActiveTest do
     end
   end
 
-  describe "mark_customer_inactive/1" do
+  describe "mark_customer_inactive/2" do
     test "revokes the customer's existing Sessions with access" do
       fixture = Dhc.MemberFixtures.member_fixture(is_active: true)
       principal = Dhc.AuthFixtures.principal_fixture(id: fixture.auth_user_id)
       token = Dhc.AuthFixtures.session_token(principal)
 
-      assert {:ok, 1} = Repository.mark_customer_inactive(fixture.customer_id)
+      assert {:ok, 1} = Repository.mark_customer_inactive(fixture.customer_id, :cancelled)
 
       assert {:error, :invalid} = Dhc.Auth.get_principal_by_session_token(token)
 
       profile = Repo.get!(Dhc.UserProfiles.UserProfile, fixture.profile_id)
       assert profile.is_active == false
+      assert profile.inactivity_reason == :cancelled
     end
   end
 end

@@ -9,10 +9,11 @@ defmodule Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDe
             | nil,
           dynamic_last4: String.t() | nil,
           google_pay: map | nil,
+          link: map | nil,
           type: String.t()
         }
 
-  defstruct [:apple_pay, :dynamic_last4, :google_pay, :type]
+  defstruct [:apple_pay, :dynamic_last4, :google_pay, :link, :type]
 
   @doc false
   @spec __fields__(atom) :: keyword
@@ -25,6 +26,7 @@ defmodule Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDe
          :t},
       dynamic_last4: :string,
       google_pay: :map,
+      link: :map,
       type: :string
     ]
   end

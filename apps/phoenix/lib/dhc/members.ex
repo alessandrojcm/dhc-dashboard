@@ -27,6 +27,7 @@ defmodule Dhc.Members do
   @allowed_sort_fields ~w(firstName lastName email phoneNumber age membershipStartDate lastPaymentDate subscriptionPausedUntil isActive)
   @allowed_directions ~w(asc desc)
   @allowed_membership_statuses ~w(active inactive paused)
+  @allowed_inactivity_reasons ~w(cancelled payment_failed unknown)
   @profile_update_fields ~w(firstName lastName phoneNumber dateOfBirth pronouns gender medicalConditions nextOfKinName nextOfKinPhone preferredWeapon insuranceFormSubmitted socialMediaConsent)
   @epoch_datetime ~U[1970-01-01 00:00:00Z]
   @member_sort_specs %{
@@ -151,6 +152,12 @@ defmodule Dhc.Members do
   `subscription_paused_until > now()`; otherwise `active`. Distinct from the
   `is_active` flag — a paused member has `is_active: true, membership_status:
   "paused"`.
+
+  `inactivityReason` is the Inactivity Reason the Stripe sync stores beside
+  `is_active`, read only for inactive members (`nil` otherwise); an inactive
+  member the sync has not yet classified reads as `unknown`. The optional
+  `inactivityReason` filter (comma-separated) narrows the inactive rows to
+  those reasons; active and paused rows are unaffected by it.
 
   Cursor payloads bind to the query semantics (limit, search, status filter,
   sort and direction), so stale cursors from a different table state return an
@@ -522,18 +529,9 @@ defmodule Dhc.Members do
     limit = parse_integer(Map.get(params, "limit", "10"))
     sort = Map.get(params, "sort", "lastName")
     direction = Map.get(params, "direction", "asc")
-    membership_status_raw = blank_to_nil(Map.get(params, "membershipStatus"))
+    membership_status = params |> Map.get("membershipStatus") |> comma_list()
+    inactivity_reason = params |> Map.get("inactivityReason") |> comma_list()
     q = blank_to_nil(Map.get(params, "q"))
-
-    membership_status =
-      if membership_status_raw do
-        membership_status_raw
-        |> String.split(",", trim: true)
-        |> Enum.map(&String.trim/1)
-        |> Enum.reject(&(&1 == ""))
-      else
-        nil
-      end
 
     cond do
       limit not in @allowed_limits ->
@@ -549,6 +547,10 @@ defmodule Dhc.Members do
           not Enum.all?(membership_status, &(&1 in @allowed_membership_statuses)) ->
         {:error, :invalid_membership_status}
 
+      inactivity_reason != nil and
+          not Enum.all?(inactivity_reason, &(&1 in @allowed_inactivity_reasons)) ->
+        {:error, :invalid_inactivity_reason}
+
       true ->
         {:ok,
          %{
@@ -556,9 +558,23 @@ defmodule Dhc.Members do
            sort: sort,
            direction: direction,
            membership_status: membership_status,
+           inactivity_reason: inactivity_reason,
            q: q,
            cursor: blank_to_nil(Map.get(params, "cursor"))
          }}
+    end
+  end
+
+  defp comma_list(value) do
+    case blank_to_nil(value) do
+      nil ->
+        nil
+
+      raw ->
+        raw
+        |> String.split(",", trim: true)
+        |> Enum.map(&String.trim/1)
+        |> Enum.reject(&(&1 == ""))
     end
   end
 
@@ -582,6 +598,7 @@ defmodule Dhc.Members do
       "sort" => opts.sort,
       "direction" => opts.direction,
       "membershipStatus" => opts.membership_status,
+      "inactivityReason" => opts.inactivity_reason,
       "q" => opts.q
     }
   end
@@ -617,6 +634,7 @@ defmodule Dhc.Members do
 
     base
     |> filter_membership_status(opts.membership_status)
+    |> filter_inactivity_reason(opts.inactivity_reason)
     |> filter_list_search(opts.q)
   end
 
@@ -655,6 +673,20 @@ defmodule Dhc.Members do
         p.is_active == true and
           (is_nil(m.subscription_paused_until) or m.subscription_paused_until <= fragment("NOW()"))
       )
+
+  # Narrows inactive rows to the selected reasons; a stored null (not yet
+  # classified by the sync) counts as `unknown`.
+  defp filter_inactivity_reason(query, nil), do: query
+  defp filter_inactivity_reason(query, []), do: query
+
+  defp filter_inactivity_reason(query, reasons) do
+    where(
+      query,
+      [_m, p],
+      p.is_active == true or
+        fragment("coalesce(?, 'unknown')", p.inactivity_reason) in ^reasons
+    )
+  end
 
   defp filter_list_search(query, nil), do: query
 
@@ -708,6 +740,12 @@ defmodule Dhc.Members do
             m.subscription_paused_until,
             m.subscription_paused_until
           ),
+        inactivity_reason:
+          fragment(
+            "CASE WHEN ? = false THEN coalesce(?, 'unknown') END",
+            p.is_active,
+            p.inactivity_reason
+          ),
         # Coalesced sort helpers for nullable date sort fields, so cursor
         # comparators have a deterministic non-null value to compare against.
         last_payment_date_sort: fragment("coalesce(?, ?)", m.last_payment_date, ^@epoch_datetime),
@@ -719,7 +757,7 @@ defmodule Dhc.Members do
   end
 
   defp member_query(member_id) do
-    %{sort: "lastName", q: nil, membership_status: nil}
+    %{sort: "lastName", q: nil, membership_status: nil, inactivity_reason: nil}
     |> positioned_list_query()
     |> where([m], m.id == ^member_id)
   end

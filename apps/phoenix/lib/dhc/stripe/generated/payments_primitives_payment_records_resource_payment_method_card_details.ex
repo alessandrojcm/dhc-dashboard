@@ -26,6 +26,7 @@ defmodule Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDe
             Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDetailsResourceNetworkToken.t()
             | nil,
           network_transaction_id: String.t() | nil,
+          stored_credential_usage: String.t() | nil,
           three_d_secure:
             Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDetailsResourceThreeDSecure.t()
             | nil,
@@ -51,6 +52,7 @@ defmodule Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDe
     :network_decline_code,
     :network_token,
     :network_transaction_id,
+    :stored_credential_usage,
     :three_d_secure,
     :wallet
   ]
@@ -113,6 +115,7 @@ defmodule Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDe
         {Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDetailsResourceNetworkToken,
          :t},
       network_transaction_id: :string,
+      stored_credential_usage: {:enum, ["installment", "recurring", "unscheduled"]},
       three_d_secure:
         {Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDetailsResourceThreeDSecure,
          :t},

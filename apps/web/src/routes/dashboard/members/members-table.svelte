@@ -44,6 +44,10 @@ import MemberDetails from "./member-details.svelte";
 import MemberIdentityCell from "./member-identity-cell.svelte";
 import MemberPhoneCell from "./member-phone-cell.svelte";
 import MemberStatusBadge from "./member-status-badge.svelte";
+import {
+	INACTIVITY_REASONS,
+	inactivityReasonLabel,
+} from "#lib/membership/inactivity-reason.js";
 import MemberWeapons from "./member-weapons.svelte";
 import ReactivateMemberDialog from "#lib/components/ui/reactivate-member-dialog.svelte";
 
@@ -74,7 +78,7 @@ const membersUrl = createCursorTableUrl({
 		} satisfies Record<string, MembersListSortField>,
 		default: "lastName",
 	},
-	filters: ["membershipStatus"],
+	filters: ["membershipStatus", "inactivityReason"],
 });
 
 // The URL keeps the raw string; unknown statuses are dropped and selecting
@@ -90,8 +94,30 @@ const membershipStatusFilter = $derived.by(() => {
 
 	return statuses;
 });
+// Reasons narrow inactive rows, so they are offered only while the status
+// filter includes inactive members. Selecting every reason means no filter.
+const showsInactive = $derived(
+	membershipStatusFilter === null ||
+		membershipStatusFilter.includes("inactive"),
+);
+const inactivityReasonFilter = $derived.by(() => {
+	if (!showsInactive) return null;
+	const raw = membersUrl.filter("inactivityReason") ?? "";
+	const selected = raw.split(",").map((reason) => reason.trim());
+	const reasons = INACTIVITY_REASONS.filter((reason) =>
+		selected.includes(reason),
+	);
+
+	if (reasons.length === 0 || reasons.length === INACTIVITY_REASONS.length) {
+		return null;
+	}
+
+	return reasons;
+});
 const hasActiveFilters = $derived(
-	membersUrl.search.trim() !== "" || membershipStatusFilter !== null,
+	membersUrl.search.trim() !== "" ||
+		membershipStatusFilter !== null ||
+		inactivityReasonFilter !== null,
 );
 
 let expandedState = $state({});
@@ -112,6 +138,7 @@ const membersQuery = createQuery(() => ({
 		query: {
 			...membersUrl.request,
 			membershipStatus: membershipStatusFilter?.join(","),
+			inactivityReason: inactivityReasonFilter?.join(","),
 		},
 	}),
 	placeholderData: keepPreviousData,
@@ -150,10 +177,27 @@ function onStatusFilterChange(next: string[]) {
 	membersUrl.setFilter("membershipStatus", membershipStatus);
 }
 
+const ALL_REASONS = "all";
+const reasonFilterValue = $derived(inactivityReasonFilter ?? [ALL_REASONS]);
+
+function onReasonFilterChange(next: string[]) {
+	const addedAll =
+		next.includes(ALL_REASONS) && inactivityReasonFilter !== null;
+	const reasons = INACTIVITY_REASONS.filter((reason) => next.includes(reason));
+	const inactivityReason =
+		addedAll ||
+		reasons.length === 0 ||
+		reasons.length === INACTIVITY_REASONS.length
+			? null
+			: reasons.join(",");
+
+	membersUrl.setFilter("inactivityReason", inactivityReason);
+}
+
 function resetFilters() {
 	membersUrl.setSearch("");
 	// Writes the cleared search in the same navigation.
-	membersUrl.setFilter("membershipStatus", null);
+	membersUrl.setFilters({ membershipStatus: null, inactivityReason: null });
 }
 
 const tableOptions = $state<TableOptions<Member>>({
@@ -180,6 +224,7 @@ const tableOptions = $state<TableOptions<Member>>({
 			cell: ({ row }) =>
 				renderComponent(MemberStatusBadge, {
 					status: row.original.membershipStatus,
+					inactivityReason: row.original.inactivityReason,
 				}),
 		},
 		{
@@ -397,6 +442,30 @@ const table = createSvelteTable(tableOptions);
 							</ToggleGroupItem>
 						{/each}
 					</ToggleGroup>
+					{#if showsInactive}
+						<ToggleGroup
+							type="multiple"
+							variant="outline"
+							value={reasonFilterValue}
+							onValueChange={onReasonFilterChange}
+							aria-label="Inactivity reason"
+							class="flex-wrap gap-2 shadow-none"
+						>
+							<ToggleGroupItem
+								value={ALL_REASONS}
+								class="min-h-11 flex-none rounded-lg border-l px-3.5 font-semibold shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90 data-[state=on]:hover:text-primary-foreground"
+								>Any reason</ToggleGroupItem
+							>
+							{#each INACTIVITY_REASONS as reason (reason)}
+								<ToggleGroupItem
+									value={reason}
+									class="min-h-11 flex-none rounded-lg border-l px-3.5 font-semibold shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90 data-[state=on]:hover:text-primary-foreground"
+								>
+									{inactivityReasonLabel(reason)}
+								</ToggleGroupItem>
+							{/each}
+						</ToggleGroup>
+					{/if}
 					{#if hasActiveFilters}
 						<Button
 							variant="ghost"
@@ -516,7 +585,10 @@ const table = createSvelteTable(tableOptions);
 				<article class="p-4 sm:p-5">
 					<div class="flex items-start justify-between gap-3">
 						<MemberIdentityCell member={row.original} />
-						<MemberStatusBadge status={row.original.membershipStatus} />
+						<MemberStatusBadge
+							status={row.original.membershipStatus}
+							inactivityReason={row.original.inactivityReason}
+						/>
 					</div>
 
 					<div

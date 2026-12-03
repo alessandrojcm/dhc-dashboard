@@ -5,7 +5,6 @@ defmodule Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDe
 
   @type t :: %__MODULE__{
           authentication_flow: String.t() | nil,
-          cryptogram: String.t() | nil,
           electronic_commerce_indicator: String.t() | nil,
           exemption_indicator: String.t() | nil,
           exemption_indicator_applied: boolean | nil,
@@ -16,7 +15,6 @@ defmodule Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDe
 
   defstruct [
     :authentication_flow,
-    :cryptogram,
     :electronic_commerce_indicator,
     :exemption_indicator,
     :exemption_indicator_applied,
@@ -32,7 +30,6 @@ defmodule Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDe
   def __fields__(:t) do
     [
       authentication_flow: {:enum, ["challenge", "frictionless"]},
-      cryptogram: :string,
       electronic_commerce_indicator: {:enum, ["01", "02", "03", "04", "05", "06", "07"]},
       exemption_indicator: {:enum, ["low_risk", "none"]},
       exemption_indicator_applied: :boolean,
@@ -58,7 +55,7 @@ defmodule Dhc.Stripe.PaymentsPrimitivesPaymentRecordsResourcePaymentMethodCardDe
            "protocol_error",
            "rejected"
          ]},
-      version: {:enum, ["1.0.2", "2.1.0", "2.2.0"]}
+      version: {:enum, ["1.0.2", "2.1.0", "2.2.0", "2.3.0", "2.3.1"]}
     ]
   end
 end

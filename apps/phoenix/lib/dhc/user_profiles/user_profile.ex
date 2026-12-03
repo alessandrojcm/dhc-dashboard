@@ -12,6 +12,8 @@ defmodule Dhc.UserProfiles.UserProfile do
     field :first_name, :string
     field :last_name, :string
     field :is_active, :boolean, default: true
+    # Written only together with `is_active`, by `Dhc.Auth.apply_member_access/3`.
+    field :inactivity_reason, Ecto.Enum, values: [:cancelled, :payment_failed, :unknown]
     field :medical_conditions, :string
     field :date_of_birth, :date
     field :gender, :string

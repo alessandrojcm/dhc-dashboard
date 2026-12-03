@@ -163,7 +163,7 @@ defmodule DhcWeb.DiscordDoctorControllerTest do
         subscription_paused_until: DateTime.add(DateTime.utc_now(), 7, :day)
       )
 
-    inactive = member("Inactive", "Linked", is_active: false)
+    inactive = member("Inactive", "Linked", is_active: false, inactivity_reason: :payment_failed)
     pending = member("Pending", "Believed", is_active: false)
 
     pending_paused =
@@ -205,6 +205,7 @@ defmodule DhcWeb.DiscordDoctorControllerTest do
 
     assert %{
              "membershipStatus" => "active",
+             "inactivityReason" => nil,
              "protected" => false,
              "kick" => "none",
              "kickRefusal" => "Active member"
@@ -217,14 +218,23 @@ defmodule DhcWeb.DiscordDoctorControllerTest do
              "kickRefusal" => "Protected member"
            } = Enum.find(buckets["linkedActive"], &(&1["discordUserId"] == "discord-paused"))
 
-    assert [%{"discordUserId" => "discord-inactive", "kick" => "bulk", "kickRefusal" => nil}] =
-             buckets["linkedInactive"]
+    # The reason is shown, never decisive: a payment-failed Member stays
+    # bulk-kickable (staff choose whether to tick them).
+    assert [
+             %{
+               "discordUserId" => "discord-inactive",
+               "inactivityReason" => "payment_failed",
+               "kick" => "bulk",
+               "kickRefusal" => nil
+             }
+           ] = buckets["linkedInactive"]
 
     pending_rows = Map.new(buckets["pendingLink"], &{&1["discordUserId"], &1})
 
     assert %{
              "member" => %{"firstName" => "Pending", "lastName" => "Believed"},
              "membershipStatus" => "inactive",
+             "inactivityReason" => "unknown",
              "kick" => "single",
              "kickRefusal" => nil
            } = pending_rows["discord-pending"]
@@ -282,6 +292,7 @@ defmodule DhcWeb.DiscordDoctorControllerTest do
 
     assert %{
              "linkStatus" => "never_linked",
+             "inactivityReason" => nil,
              "autoJoinPending" => true,
              "discordUserId" => nil,
              "discordUsername" => nil

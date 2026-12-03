@@ -20,6 +20,7 @@ function account(
 		joinedAt: null,
 		member: null,
 		membershipStatus: null,
+		inactivityReason: null,
 		protected: false,
 		kick: "bulk",
 		kickRefusal: null,
@@ -36,7 +37,10 @@ const report: DiscordDoctorReport = {
 			}),
 		],
 		linkedInactive: [
-			account("sean"),
+			account("sean", {
+				membershipStatus: "inactive",
+				inactivityReason: "cancelled",
+			}),
 			account("ciaran", {
 				protected: true,
 				kick: "none",
@@ -61,7 +65,10 @@ afterEach(() => {
 	while (cleanups.length) cleanups.pop()?.();
 });
 
-function setup(deps: KickReviewDeps = {}) {
+function setup(
+	deps: KickReviewDeps = {},
+	current: DiscordDoctorReport = report,
+) {
 	const queryClient = new QueryClient({
 		defaultOptions: { mutations: { retry: false } },
 	});
@@ -71,7 +78,7 @@ function setup(deps: KickReviewDeps = {}) {
 	let review!: ReturnType<typeof createKickReview>;
 	cleanups.push(
 		$effect.root(() => {
-			review = createKickReview(() => report, {
+			review = createKickReview(() => current, {
 				queryClient,
 				notify,
 				onKicked,
@@ -127,6 +134,75 @@ describe("createKickReview (ALE-419)", () => {
 				reason,
 			]),
 		).toEqual([["ciaran", "Protected member"]]);
+	});
+
+	it("pre-ticks only cancelled and unknown Members in an inactive bulk kick", () => {
+		const reasons: DiscordDoctorReport = {
+			...report,
+			serverMembers: {
+				...report.serverMembers,
+				linkedInactive: [
+					account("cancelled", { inactivityReason: "cancelled" }),
+					account("failed", { inactivityReason: "payment_failed" }),
+					account("unknown", { inactivityReason: "unknown" }),
+				],
+			},
+		};
+		const { review } = setup({}, reasons);
+
+		review.startBulk("linkedInactive");
+
+		// Payment-failed Members are listed but left unticked.
+		expect(review.review?.targets.map((row) => row.discordUserId)).toEqual([
+			"cancelled",
+			"failed",
+			"unknown",
+		]);
+		expect(review.selected.map((row) => row.discordUserId)).toEqual([
+			"cancelled",
+			"unknown",
+		]);
+		expect(review.isTicked(reasons.serverMembers.linkedInactive[1])).toBe(
+			false,
+		);
+	});
+
+	it("lets staff tick a payment-failed Member and untick any other", async () => {
+		const reasons: DiscordDoctorReport = {
+			...report,
+			serverMembers: {
+				...report.serverMembers,
+				linkedInactive: [
+					account("cancelled", { inactivityReason: "cancelled" }),
+					account("failed", { inactivityReason: "payment_failed" }),
+				],
+			},
+		};
+		const kick = vi.fn(async (body: DiscordDoctorKickRequest) =>
+			kicked(body, "DHC Doctor — Aoife Byrne: Linked – inactive"),
+		);
+		const { review } = setup({ kick }, reasons);
+		const [cancelled, failed] = reasons.serverMembers.linkedInactive;
+
+		review.startBulk("linkedInactive");
+		review.setTicked(failed, true);
+		review.setTicked(cancelled, false);
+
+		expect(review.selected.map((row) => row.discordUserId)).toEqual(["failed"]);
+		await review.submit();
+		expect(kick).toHaveBeenCalledWith({ discordUserIds: ["failed"] });
+	});
+
+	it("sends nothing when every account is unticked", async () => {
+		const kick = vi.fn();
+		const { review } = setup({ kick });
+		review.startBulk("linkedInactive");
+		review.setTicked(report.serverMembers.linkedInactive[0], false);
+
+		await review.submit();
+
+		expect(review.selected).toEqual([]);
+		expect(kick).not.toHaveBeenCalled();
 	});
 
 	it("refuses to open a review Phoenix does not allow", () => {

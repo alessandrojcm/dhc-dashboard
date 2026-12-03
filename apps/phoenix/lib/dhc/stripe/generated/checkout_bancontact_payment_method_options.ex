@@ -12,6 +12,6 @@ defmodule Dhc.Stripe.CheckoutBancontactPaymentMethodOptions do
   def __fields__(type \\ :t)
 
   def __fields__(:t) do
-    [setup_future_usage: {:const, "none"}]
+    [setup_future_usage: {:enum, ["none", "off_session"]}]
   end
 end

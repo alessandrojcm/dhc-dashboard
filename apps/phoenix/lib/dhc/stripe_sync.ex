@@ -5,10 +5,27 @@ defmodule Dhc.StripeSync do
   Provides database queries and Stripe API interaction for the
   `Dhc.StripeSync.Worker`. This separation keeps the worker focused on
   job orchestration while the context handles domain logic.
+
+  ## Coverage and the Inactivity Reason
+
+  A Member is active while every membership price has a covering
+  subscription (see `@covering_statuses`). `past_due` covers: a failed
+  payment keeps club access while Stripe retries, and makes the Member
+  inactive only once the retries are exhausted. The club's Stripe setting
+  then cancels the subscription (reason `payment_failed`) and marks its
+  invoice uncollectible; subscriptions that were already `unpaid` before that
+  setting changed are left as they are and still read as payment failed.
+
+  When a Member loses coverage, the sync records why beside `is_active`
+  (`Dhc.Membership.InactivityReason`: cancelled, payment failed or unknown),
+  derived from every subscription Stripe lists for them. Webhooks re-sync
+  the customer, so the reason follows Stripe without a separate route, and
+  running the sync over every inactive Member's customer backfills it.
   """
 
   require Logger
 
+  alias Dhc.Membership.InactivityReason
   alias Dhc.Stripe.LookupKeys
   alias Dhc.Stripe.Operations
   alias Dhc.StripeSync.Repository
@@ -18,7 +35,12 @@ defmodule Dhc.StripeSync do
   # Subscription statuses that satisfy an expected membership price during
   # sync. `trialing` covers prices whose billing starts in the future
   # (e.g. a reactivated member's annual fee deferred to next January).
-  @covering_statuses ["active", "trialing"]
+  # `past_due` covers because a failed payment keeps access while Stripe
+  # retries; the owner chose this so a Member is not locked out by one
+  # failed SEPA debit. Exhausted retries end as `canceled` (reason
+  # `payment_failed`) or, for older subscriptions, `unpaid`, and neither
+  # covers. `Dhc.Membership`'s reactivation guard applies the same rule.
+  @covering_statuses ["active", "trialing", "past_due"]
 
   @type sync_summary :: %{
           target_customers: non_neg_integer(),
@@ -252,9 +274,11 @@ defmodule Dhc.StripeSync do
 
   The customer must have at least one covering subscription for EACH expected
   membership price. A subscription covers its price when its status is
-  `active` or `trialing` (a trialing subscription awaits a future start,
-  e.g. an annual fee deferred to next January). If any price lacks coverage,
-  the customer is marked inactive.
+  `active`, `trialing` (a trialing subscription awaits a future start,
+  e.g. an annual fee deferred to next January) or `past_due` (Stripe is
+  still retrying a failed payment). If any price lacks coverage, the
+  customer is marked inactive with the Inactivity Reason derived from all of
+  their subscriptions.
 
   Pause detection is unchanged: `pause_collection` on any subscription with
   complete price coverage resolves the member to paused.
@@ -270,7 +294,7 @@ defmodule Dhc.StripeSync do
       reason: :no_membership_subscription
     )
 
-    mark_inactive(customer_id, :no_membership_subscription, nil)
+    mark_inactive(customer_id, :no_membership_subscription, nil, :unknown)
   end
 
   def sync_customer(customer_id, subscriptions, price_ids) when is_list(subscriptions) do
@@ -289,7 +313,7 @@ defmodule Dhc.StripeSync do
     cond do
       missing_price_ids != [] ->
         Logger.info(
-          "[stripe-sync] Customer missing active/trialing subscription for price(s) — marking inactive",
+          "[stripe-sync] Customer missing covering subscription for price(s) — marking inactive",
           customer_id: customer_id,
           missing_price_ids: missing_price_ids,
           covered_price_ids: covered_price_ids,
@@ -299,7 +323,8 @@ defmodule Dhc.StripeSync do
         mark_inactive(
           customer_id,
           {:missing_active_subscriptions, missing_price_ids},
-          List.first(subscriptions)
+          List.first(subscriptions),
+          InactivityReason.derive(subscriptions, missing_price_ids)
         )
 
       has_paused ->
@@ -317,13 +342,15 @@ defmodule Dhc.StripeSync do
     |> get_in(["items", "data", Access.at(0), "price", "id"])
   end
 
-  defp mark_inactive(customer_id, reason, subscription) do
+  defp mark_inactive(customer_id, reason, subscription, inactivity_reason) do
     try do
-      {:ok, updated_count} = Repository.mark_customer_inactive(customer_id)
+      {:ok, updated_count} = Repository.mark_customer_inactive(customer_id, inactivity_reason)
 
       Logger.info(
         "[stripe-sync] Marked customer inactive",
-        inactive_log_metadata(customer_id, reason, subscription, updated_count)
+        customer_id
+        |> inactive_log_metadata(reason, subscription, updated_count)
+        |> Keyword.put(:inactivity_reason, inactivity_reason)
       )
 
       {:ok, :inactive}
@@ -376,14 +403,23 @@ defmodule Dhc.StripeSync do
     resume_date = parse_unix_timestamp(resumes_at)
 
     try do
-      :ok = Repository.mark_customer_paused(customer_id, resume_date)
+      case Repository.mark_customer_paused(customer_id, resume_date) do
+        :ok ->
+          Logger.debug("[stripe-sync] Marked customer as paused",
+            customer_id: customer_id,
+            resume_date: if(resume_date, do: DateTime.to_iso8601(resume_date), else: nil)
+          )
 
-      Logger.debug("[stripe-sync] Marked customer as paused",
-        customer_id: customer_id,
-        resume_date: if(resume_date, do: DateTime.to_iso8601(resume_date), else: nil)
-      )
+          {:ok, :paused}
 
-      {:ok, :paused}
+        {:error, reason} ->
+          Logger.error("[stripe-sync] Failed to mark customer as paused",
+            customer_id: customer_id,
+            error: inspect(reason)
+          )
+
+          {:error, {:db_error, reason}}
+      end
     rescue
       e ->
         Logger.error("[stripe-sync] Failed to mark customer as paused",
@@ -492,6 +528,24 @@ defmodule Dhc.StripeSync do
         Logger.error("[stripe-sync] Batch sync failed: #{inspect(reason)}")
         Sentry.capture_exception(reason)
         error
+    end
+  end
+
+  @doc """
+  Backfills the Inactivity Reason: one run of the sync over every inactive
+  Member's customer. Run once after deploying the reason, against the
+  running release:
+
+      bin/dhc rpc 'Dhc.StripeSync.backfill_inactivity_reasons() |> IO.inspect()'
+
+  A Member Stripe still covers is marked active again, as any sync would.
+  """
+  @spec backfill_inactivity_reasons() :: {:ok, sync_summary() | :no_targets} | {:error, term()}
+  def backfill_inactivity_reasons do
+    case Repository.inactive_customer_ids() do
+      # `run_sync([])` would fall back to the stale-customer targets.
+      [] -> {:ok, :no_targets}
+      customer_ids -> run_sync(customer_ids)
     end
   end
 

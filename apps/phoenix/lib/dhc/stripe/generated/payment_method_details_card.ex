@@ -10,6 +10,7 @@ defmodule Dhc.Stripe.PaymentMethodDetailsCard do
           capture_before: integer | nil,
           checks: Dhc.Stripe.PaymentMethodDetailsCardChecks.t() | nil,
           country: String.t() | nil,
+          electronic_commerce_indicator: String.t() | nil,
           exp_month: integer,
           exp_year: integer,
           extended_authorization:
@@ -22,7 +23,7 @@ defmodule Dhc.Stripe.PaymentMethodDetailsCard do
             | nil,
           installments: Dhc.Stripe.PaymentMethodDetailsCardInstallments.t() | nil,
           last4: String.t() | nil,
-          mandate: String.t() | nil,
+          mandate: Dhc.Stripe.Mandate.t() | String.t() | nil,
           multicapture:
             Dhc.Stripe.PaymentFlowsPrivatePaymentMethodsCardDetailsApiResourceMulticapture.t()
             | nil,
@@ -33,6 +34,8 @@ defmodule Dhc.Stripe.PaymentMethodDetailsCard do
             Dhc.Stripe.PaymentFlowsPrivatePaymentMethodsCardDetailsApiResourceEnterpriseFeaturesOvercaptureOvercapture.t()
             | nil,
           regulated_status: String.t() | nil,
+          setup_credential_usage: String.t() | nil,
+          stored_credential_usage: String.t() | nil,
           three_d_secure: Dhc.Stripe.ThreeDSecureDetailsCharge.t() | nil,
           transaction_link_id: String.t() | nil,
           wallet: Dhc.Stripe.PaymentMethodDetailsCardWallet.t() | nil
@@ -45,6 +48,7 @@ defmodule Dhc.Stripe.PaymentMethodDetailsCard do
     :capture_before,
     :checks,
     :country,
+    :electronic_commerce_indicator,
     :exp_month,
     :exp_year,
     :extended_authorization,
@@ -60,6 +64,8 @@ defmodule Dhc.Stripe.PaymentMethodDetailsCard do
     :network_transaction_id,
     :overcapture,
     :regulated_status,
+    :setup_credential_usage,
+    :stored_credential_usage,
     :three_d_secure,
     :transaction_link_id,
     :wallet
@@ -77,6 +83,7 @@ defmodule Dhc.Stripe.PaymentMethodDetailsCard do
       capture_before: {:integer, "unix-time"},
       checks: {Dhc.Stripe.PaymentMethodDetailsCardChecks, :t},
       country: :string,
+      electronic_commerce_indicator: :string,
       exp_month: :integer,
       exp_year: :integer,
       extended_authorization:
@@ -89,7 +96,7 @@ defmodule Dhc.Stripe.PaymentMethodDetailsCard do
          :t},
       installments: {Dhc.Stripe.PaymentMethodDetailsCardInstallments, :t},
       last4: :string,
-      mandate: :string,
+      mandate: {:union, [:string, {Dhc.Stripe.Mandate, :t}]},
       multicapture:
         {Dhc.Stripe.PaymentFlowsPrivatePaymentMethodsCardDetailsApiResourceMulticapture, :t},
       network: :string,
@@ -99,6 +106,8 @@ defmodule Dhc.Stripe.PaymentMethodDetailsCard do
         {Dhc.Stripe.PaymentFlowsPrivatePaymentMethodsCardDetailsApiResourceEnterpriseFeaturesOvercaptureOvercapture,
          :t},
       regulated_status: {:enum, ["regulated", "unregulated"]},
+      setup_credential_usage: {:enum, ["installment", "recurring", "unscheduled"]},
+      stored_credential_usage: {:enum, ["installment", "recurring", "unscheduled"]},
       three_d_secure: {Dhc.Stripe.ThreeDSecureDetailsCharge, :t},
       transaction_link_id: :string,
       wallet: {Dhc.Stripe.PaymentMethodDetailsCardWallet, :t}

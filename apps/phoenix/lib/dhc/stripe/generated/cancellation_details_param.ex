@@ -3,9 +3,13 @@ defmodule Dhc.Stripe.CancellationDetailsParam do
   Provides struct and types for a CancellationDetailsParam
   """
 
-  @type t :: %__MODULE__{comment: String.t() | nil, feedback: String.t() | nil}
+  @type t :: %__MODULE__{
+          comment: String.t() | nil,
+          feedback: String.t() | nil,
+          feedback_option: String.t() | nil
+        }
 
-  defstruct [:comment, :feedback]
+  defstruct [:comment, :feedback, :feedback_option]
 
   @doc false
   @spec __fields__(atom) :: keyword
@@ -26,7 +30,8 @@ defmodule Dhc.Stripe.CancellationDetailsParam do
            "too_complex",
            "too_expensive",
            "unused"
-         ]}
+         ]},
+      feedback_option: :string
     ]
   end
 end

@@ -7,10 +7,17 @@ defmodule Dhc.Stripe.SetupIntentParam do
           mandate_options: Dhc.Stripe.SetupIntentMandateOptionsParam.t() | nil,
           network: String.t() | nil,
           request_three_d_secure: String.t() | nil,
+          setup_credential_usage: String.t() | nil,
           three_d_secure: Dhc.Stripe.SetupIntentPaymentMethodOptionsParam.t() | nil
         }
 
-  defstruct [:mandate_options, :network, :request_three_d_secure, :three_d_secure]
+  defstruct [
+    :mandate_options,
+    :network,
+    :request_three_d_secure,
+    :setup_credential_usage,
+    :three_d_secure
+  ]
 
   @doc false
   @spec __fields__(atom) :: keyword
@@ -37,6 +44,7 @@ defmodule Dhc.Stripe.SetupIntentParam do
            "visa"
          ]},
       request_three_d_secure: {:enum, ["any", "automatic", "challenge"]},
+      setup_credential_usage: {:enum, ["installment", "recurring", "unscheduled"]},
       three_d_secure: {Dhc.Stripe.SetupIntentPaymentMethodOptionsParam, :t}
     ]
   end

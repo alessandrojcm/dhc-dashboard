@@ -6,10 +6,11 @@ defmodule Dhc.Stripe.CancellationDetails do
   @type t :: %__MODULE__{
           comment: String.t() | nil,
           feedback: String.t() | nil,
+          feedback_option: Dhc.Stripe.BillingFeedbackOption.t() | String.t() | nil,
           reason: String.t() | nil
         }
 
-  defstruct [:comment, :feedback, :reason]
+  defstruct [:comment, :feedback, :feedback_option, :reason]
 
   @doc false
   @spec __fields__(atom) :: keyword
@@ -30,6 +31,7 @@ defmodule Dhc.Stripe.CancellationDetails do
            "too_expensive",
            "unused"
          ]},
+      feedback_option: {:union, [:string, {Dhc.Stripe.BillingFeedbackOption, :t}]},
       reason:
         {:enum,
          [

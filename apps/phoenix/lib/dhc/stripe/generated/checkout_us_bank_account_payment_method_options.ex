@@ -4,7 +4,8 @@ defmodule Dhc.Stripe.CheckoutUsBankAccountPaymentMethodOptions do
   """
 
   @type t :: %__MODULE__{
-          financial_connections: Dhc.Stripe.LinkedAccountOptionsCommon.t() | nil,
+          financial_connections:
+            Dhc.Stripe.CheckoutFinancialConnectionsPaymentMethodOptions.t() | nil,
           setup_future_usage: String.t() | nil,
           target_date: String.t() | nil,
           verification_method: String.t() | nil
@@ -18,7 +19,7 @@ defmodule Dhc.Stripe.CheckoutUsBankAccountPaymentMethodOptions do
 
   def __fields__(:t) do
     [
-      financial_connections: {Dhc.Stripe.LinkedAccountOptionsCommon, :t},
+      financial_connections: {Dhc.Stripe.CheckoutFinancialConnectionsPaymentMethodOptions, :t},
       setup_future_usage: {:enum, ["none", "off_session", "on_session"]},
       target_date: :string,
       verification_method: {:enum, ["automatic", "instant"]}

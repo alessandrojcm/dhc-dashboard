@@ -3,15 +3,21 @@ defmodule Dhc.Stripe.SubscriptionsResourceTrialSettingsEndBehavior do
   Provides struct and type for a SubscriptionsResourceTrialSettingsEndBehavior
   """
 
-  @type t :: %__MODULE__{missing_payment_method: String.t()}
+  @type t :: %__MODULE__{
+          billing_cycle_anchor: String.t() | nil,
+          missing_payment_method: String.t()
+        }
 
-  defstruct [:missing_payment_method]
+  defstruct [:billing_cycle_anchor, :missing_payment_method]
 
   @doc false
   @spec __fields__(atom) :: keyword
   def __fields__(type \\ :t)
 
   def __fields__(:t) do
-    [missing_payment_method: {:enum, ["cancel", "create_invoice", "pause"]}]
+    [
+      billing_cycle_anchor: {:enum, ["now", "unchanged"]},
+      missing_payment_method: {:enum, ["cancel", "create_invoice", "pause"]}
+    ]
   end
 end

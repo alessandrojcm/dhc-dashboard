@@ -3,7 +3,9 @@ defmodule Dhc.Stripe.PaymentMethodDetailsKonbini do
   Provides struct and type for a PaymentMethodDetailsKonbini
   """
 
-  @type t :: %__MODULE__{store: Dhc.Stripe.PaymentMethodDetailsKonbiniStore.t() | nil}
+  @type t :: %__MODULE__{
+          store: Dhc.Stripe.PaymentFlowsPrivatePaymentMethodsKonbiniDetailsResourceStore.t() | nil
+        }
 
   defstruct [:store]
 
@@ -12,6 +14,6 @@ defmodule Dhc.Stripe.PaymentMethodDetailsKonbini do
   def __fields__(type \\ :t)
 
   def __fields__(:t) do
-    [store: {Dhc.Stripe.PaymentMethodDetailsKonbiniStore, :t}]
+    [store: {Dhc.Stripe.PaymentFlowsPrivatePaymentMethodsKonbiniDetailsResourceStore, :t}]
   end
 end

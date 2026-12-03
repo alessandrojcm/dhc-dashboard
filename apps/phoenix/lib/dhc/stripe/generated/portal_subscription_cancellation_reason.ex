@@ -3,9 +3,13 @@ defmodule Dhc.Stripe.PortalSubscriptionCancellationReason do
   Provides struct and type for a PortalSubscriptionCancellationReason
   """
 
-  @type t :: %__MODULE__{enabled: boolean, options: [String.t()]}
+  @type t :: %__MODULE__{
+          enabled: boolean,
+          feedback_options: [Dhc.Stripe.BillingFeedbackOption.t() | String.t()] | nil,
+          options: [String.t()]
+        }
 
-  defstruct [:enabled, :options]
+  defstruct [:enabled, :feedback_options, :options]
 
   @doc false
   @spec __fields__(atom) :: keyword
@@ -14,6 +18,7 @@ defmodule Dhc.Stripe.PortalSubscriptionCancellationReason do
   def __fields__(:t) do
     [
       enabled: :boolean,
+      feedback_options: [union: [:string, {Dhc.Stripe.BillingFeedbackOption, :t}]],
       options: [
         enum: [
           "customer_service",

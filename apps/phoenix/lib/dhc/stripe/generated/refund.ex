@@ -5,6 +5,7 @@ defmodule Dhc.Stripe.Refund do
 
   @type t :: %__MODULE__{
           amount: integer,
+          application: Dhc.Stripe.Application.t() | String.t() | nil,
           balance_transaction: Dhc.Stripe.BalanceTransaction.t() | String.t() | nil,
           charge: Dhc.Stripe.Charge.t() | String.t() | nil,
           created: integer,
@@ -33,6 +34,7 @@ defmodule Dhc.Stripe.Refund do
 
   defstruct [
     :amount,
+    :application,
     :balance_transaction,
     :charge,
     :created,
@@ -66,6 +68,7 @@ defmodule Dhc.Stripe.Refund do
   def __fields__(:t) do
     [
       amount: :integer,
+      application: {:union, [:string, {Dhc.Stripe.Application, :t}]},
       balance_transaction: {:union, [:string, {Dhc.Stripe.BalanceTransaction, :t}]},
       charge: {:union, [:string, {Dhc.Stripe.Charge, :t}]},
       created: {:integer, "unix-time"},

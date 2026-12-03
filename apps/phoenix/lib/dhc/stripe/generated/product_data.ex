@@ -9,10 +9,11 @@ defmodule Dhc.Stripe.ProductData do
           metadata: map | nil,
           name: String.t(),
           tax_code: String.t() | nil,
+          tax_details: Dhc.Stripe.TaxDetails.t() | nil,
           unit_label: String.t() | nil
         }
 
-  defstruct [:description, :images, :metadata, :name, :tax_code, :unit_label]
+  defstruct [:description, :images, :metadata, :name, :tax_code, :tax_details, :unit_label]
 
   @doc false
   @spec __fields__(atom) :: keyword
@@ -25,6 +26,7 @@ defmodule Dhc.Stripe.ProductData do
       metadata: :map,
       name: :string,
       tax_code: :string,
+      tax_details: {Dhc.Stripe.TaxDetails, :t},
       unit_label: :string
     ]
   end
