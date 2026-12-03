@@ -95,7 +95,7 @@ const membershipStatusFilter = $derived.by(() => {
 	return statuses;
 });
 // Reasons narrow inactive rows, so they are offered only while the status
-// filter includes inactive members. Selecting every reason means no filter.
+// filter includes inactive members. One reason at a time; none means any.
 const showsInactive = $derived(
 	membershipStatusFilter === null ||
 		membershipStatusFilter.includes("inactive"),
@@ -108,11 +108,7 @@ const inactivityReasonFilter = $derived.by(() => {
 		selected.includes(reason),
 	);
 
-	if (reasons.length === 0 || reasons.length === INACTIVITY_REASONS.length) {
-		return null;
-	}
-
-	return reasons;
+	return reasons.length === 1 ? reasons[0] : null;
 });
 const hasActiveFilters = $derived(
 	membersUrl.search.trim() !== "" ||
@@ -138,7 +134,7 @@ const membersQuery = createQuery(() => ({
 		query: {
 			...membersUrl.request,
 			membershipStatus: membershipStatusFilter?.join(","),
-			inactivityReason: inactivityReasonFilter?.join(","),
+			inactivityReason: inactivityReasonFilter ?? undefined,
 		},
 	}),
 	placeholderData: keepPreviousData,
@@ -177,21 +173,13 @@ function onStatusFilterChange(next: string[]) {
 	membersUrl.setFilter("membershipStatus", membershipStatus);
 }
 
-const ALL_REASONS = "all";
-const reasonFilterValue = $derived(inactivityReasonFilter ?? [ALL_REASONS]);
+const ANY_REASON = "any";
 
-function onReasonFilterChange(next: string[]) {
-	const addedAll =
-		next.includes(ALL_REASONS) && inactivityReasonFilter !== null;
-	const reasons = INACTIVITY_REASONS.filter((reason) => next.includes(reason));
-	const inactivityReason =
-		addedAll ||
-		reasons.length === 0 ||
-		reasons.length === INACTIVITY_REASONS.length
-			? null
-			: reasons.join(",");
-
-	membersUrl.setFilter("inactivityReason", inactivityReason);
+function onReasonFilterChange(value: string) {
+	membersUrl.setFilter(
+		"inactivityReason",
+		INACTIVITY_REASONS.find((reason) => reason === value) ?? null,
+	);
 }
 
 function resetFilters() {
@@ -388,13 +376,13 @@ const table = createSvelteTable(tableOptions);
 							oninput={(event) =>
 								membersUrl.setSearch(event.currentTarget.value)}
 							placeholder="Name, email, or phone"
-							class="h-11 pl-10 pr-11"
+							class="h-9 pl-10 pr-10"
 							autocomplete="off"
 						/>
 						{#if membersUrl.search}
 							<Button
 								variant="ghost"
-								size="icon"
+								size="icon-sm"
 								type="button"
 								class="absolute right-0 top-0"
 								aria-label="Clear search"
@@ -407,7 +395,7 @@ const table = createSvelteTable(tableOptions);
 							</Button>
 						{/if}
 					</div>
-					<Button type="submit" variant="outline">
+					<Button type="submit" variant="outline" size="sm">
 						<Search class="size-4 sm:hidden" aria-hidden="true" />
 						<span class="hidden sm:inline">Search</span>
 						<span class="sr-only sm:hidden">Search members</span>
@@ -415,11 +403,11 @@ const table = createSvelteTable(tableOptions);
 				</div>
 			</form>
 
-			<fieldset class="grid gap-2">
-				<legend class="text-sm font-semibold text-foreground"
-					>Membership status</legend
-				>
-				<div class="flex flex-wrap gap-2">
+			<div class="flex flex-wrap items-end gap-x-4 gap-y-3">
+				<fieldset class="grid gap-2">
+					<legend class="mb-2 text-sm font-semibold text-foreground"
+						>Membership status</legend
+					>
 					<ToggleGroup
 						type="multiple"
 						variant="outline"
@@ -430,56 +418,63 @@ const table = createSvelteTable(tableOptions);
 					>
 						<ToggleGroupItem
 							value={ALL_STATUSES}
-							class="min-h-11 flex-none rounded-lg border-l px-3.5 font-semibold shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90 data-[state=on]:hover:text-primary-foreground"
+							class="h-9 flex-none rounded-lg border-l px-3 font-medium shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90 data-[state=on]:hover:text-primary-foreground"
 							>All</ToggleGroupItem
 						>
 						{#each statusOptions as status (status)}
 							<ToggleGroupItem
 								value={status}
-								class="min-h-11 flex-none rounded-lg border-l px-3.5 font-semibold shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90 data-[state=on]:hover:text-primary-foreground capitalize"
+								class="h-9 flex-none rounded-lg border-l px-3 font-medium shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90 data-[state=on]:hover:text-primary-foreground capitalize"
 							>
 								{status}
 							</ToggleGroupItem>
 						{/each}
 					</ToggleGroup>
-					{#if showsInactive}
-						<ToggleGroup
-							type="multiple"
-							variant="outline"
-							value={reasonFilterValue}
+				</fieldset>
+				{#if showsInactive}
+					<div class="grid gap-2">
+						<span
+							id="member-inactivity-reason-label"
+							class="text-sm font-semibold text-foreground"
+						>
+							Inactive reason
+						</span>
+						<Select.Root
+							type="single"
+							value={inactivityReasonFilter ?? ANY_REASON}
 							onValueChange={onReasonFilterChange}
-							aria-label="Inactivity reason"
-							class="flex-wrap gap-2 shadow-none"
 						>
-							<ToggleGroupItem
-								value={ALL_REASONS}
-								class="min-h-11 flex-none rounded-lg border-l px-3.5 font-semibold shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90 data-[state=on]:hover:text-primary-foreground"
-								>Any reason</ToggleGroupItem
+							<Select.Trigger
+								class="min-w-40"
+								aria-labelledby="member-inactivity-reason-label"
 							>
-							{#each INACTIVITY_REASONS as reason (reason)}
-								<ToggleGroupItem
-									value={reason}
-									class="min-h-11 flex-none rounded-lg border-l px-3.5 font-semibold shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90 data-[state=on]:hover:text-primary-foreground"
-								>
-									{inactivityReasonLabel(reason)}
-								</ToggleGroupItem>
-							{/each}
-						</ToggleGroup>
-					{/if}
-					{#if hasActiveFilters}
-						<Button
-							variant="ghost"
-							size="sm"
-							type="button"
-							class="min-h-11"
-							onclick={resetFilters}
-						>
-							<RotateCcw class="size-4" aria-hidden="true" />
-							Reset
-						</Button>
-					{/if}
-				</div>
-			</fieldset>
+								{inactivityReasonFilter
+									? inactivityReasonLabel(inactivityReasonFilter)
+									: "Any reason"}
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Item value={ANY_REASON}>Any reason</Select.Item>
+								{#each INACTIVITY_REASONS as reason (reason)}
+									<Select.Item value={reason}>
+										{inactivityReasonLabel(reason)}
+									</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+				{/if}
+				{#if hasActiveFilters}
+					<Button
+						variant="ghost"
+						size="sm"
+						type="button"
+						onclick={resetFilters}
+					>
+						<RotateCcw class="size-4" aria-hidden="true" />
+						Reset
+					</Button>
+				{/if}
+			</div>
 		</div>
 	</header>
 

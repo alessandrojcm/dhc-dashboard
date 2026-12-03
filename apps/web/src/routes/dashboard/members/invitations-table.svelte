@@ -331,13 +331,13 @@ function statusVariant(status: Invitation["status"]): BadgeVariant {
 							oninput={(event) =>
 								invitationsUrl.setSearch(event.currentTarget.value)}
 							placeholder="Email address"
-							class="h-11 pl-10 pr-11"
+							class="h-9 pl-10 pr-10"
 							autocomplete="off"
 						/>
 						{#if invitationsUrl.search}
 							<Button
 								variant="ghost"
-								size="icon"
+								size="icon-sm"
 								type="button"
 								class="absolute right-0 top-0"
 								aria-label="Clear search"
@@ -347,7 +347,7 @@ function statusVariant(status: Invitation["status"]): BadgeVariant {
 							</Button>
 						{/if}
 					</div>
-					<Button type="submit" variant="outline">
+					<Button type="submit" variant="outline" size="sm">
 						<Search class="size-4 sm:hidden" aria-hidden="true" />
 						<span class="hidden sm:inline">Search</span>
 						<span class="sr-only sm:hidden">Search invitations</span>
@@ -370,7 +370,7 @@ function statusVariant(status: Invitation["status"]): BadgeVariant {
 							onSortingChange(value, activeSort.direction)}
 					>
 						<Select.Trigger
-							class="min-w-40 data-[size=default]:h-11"
+							class="min-w-40"
 							aria-labelledby="invitation-sort-label"
 						>
 							{sortOptions.find((option) => option.value === activeSort.id)
@@ -385,7 +385,7 @@ function statusVariant(status: Invitation["status"]): BadgeVariant {
 					<Button
 						type="button"
 						variant="outline"
-						class="min-h-11"
+						size="sm"
 						onclick={() =>
 							onSortingChange(
 								activeSort.id,

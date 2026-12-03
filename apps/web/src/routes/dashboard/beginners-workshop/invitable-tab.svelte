@@ -159,10 +159,10 @@ const filteredPeople = $derived(
 						type="search"
 						placeholder="Name or email address"
 						bind:value={search}
-						class="h-11 pl-10 pr-11"
+						class="h-9 pl-10 pr-10"
 					/>{#if search}<Button
 							variant="ghost"
-							size="icon"
+							size="icon-sm"
 							class="absolute right-0 top-0"
 							aria-label="Clear search"
 							onclick={() => (search = "")}><X aria-hidden="true" /></Button
