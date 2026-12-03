@@ -4,7 +4,7 @@ import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
 import { Badge } from "#lib/components/ui/badge/index.js";
 import * as Dialog from "#lib/components/ui/dialog/index.js";
 import * as Popover from "#lib/components/ui/popover/index.js";
-import { Progress } from "#lib/components/ui/progress/index.js";
+import RegistrationMeter from "./registration-meter.svelte";
 import {
 	Calendar,
 	Clock3,
@@ -47,16 +47,6 @@ const queryClient = useQueryClient();
 const workshop = $derived(event.workshop);
 const registrationCount = $derived(workshop.registrationCount);
 const capacityRemaining = $derived(workshop.placesRemaining);
-const capacityPercentage = $derived(
-	workshop.isAtCapacity
-		? 100
-		: workshop.maxCapacity
-			? Math.min(
-					100,
-					Math.round((registrationCount / workshop.maxCapacity) * 100),
-				)
-			: 0,
-);
 
 const canViewAttendees = $derived(
 	workshop.status === "published" ||
@@ -360,10 +350,12 @@ const hasEditAction = $derived(!!event.handleEdit);
 					{/if}
 				</div>
 				{#if workshop.maxCapacity}
-					<Progress
-						value={capacityPercentage}
+					<RegistrationMeter
+						capacity={workshop.maxCapacity}
+						confirmed={workshop.confirmedRegistrationCount}
+						pending={workshop.pendingRegistrationCount}
+						summary={false}
 						class="mt-4"
-						aria-label={`${registrationCount} of ${workshop.maxCapacity} places registered`}
 					/>
 				{/if}
 				<dl class="mt-4 grid grid-cols-2 gap-2">
