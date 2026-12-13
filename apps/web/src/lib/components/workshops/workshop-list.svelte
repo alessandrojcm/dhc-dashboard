@@ -130,7 +130,12 @@ function openRegistration(workshop: Workshop) {
 	registrationDialogOpen = true;
 }
 
+// False while the checkout may have taken a payment it has not yet turned
+// into a registration; the dialog then refuses every way of closing it.
+let checkoutDismissible = $state(true);
+
 function handleRegistrationDialogChange(open: boolean) {
+	if (!open && !checkoutDismissible) return;
 	registrationDialogOpen = open;
 	if (!open) checkoutWorkshop = null;
 }
@@ -155,6 +160,7 @@ function handleRegistrationSuccess() {
 	queryClient.invalidateQueries({
 		queryKey: workshopsListQueryKey({ query: { status: "published" } }),
 	});
+	checkoutDismissible = true;
 	registrationDialogOpen = false;
 	checkoutWorkshop = null;
 }
@@ -379,7 +385,12 @@ function handleRegistrationSuccess() {
 	open={registrationDialogOpen}
 	onOpenChange={handleRegistrationDialogChange}
 >
-	<Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+	<Dialog.Content
+		class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+		showCloseButton={checkoutDismissible}
+		escapeKeydownBehavior={checkoutDismissible ? "close" : "ignore"}
+		interactOutsideBehavior={checkoutDismissible ? "close" : "ignore"}
+	>
 		{#if checkoutWorkshop}
 			<Dialog.Header>
 				<Dialog.Title>Workshop registration</Dialog.Title>
@@ -394,6 +405,9 @@ function handleRegistrationSuccess() {
 				customerId={userData?.customerId}
 				onSuccess={handleRegistrationSuccess}
 				onCancel={() => handleRegistrationDialogChange(false)}
+				onDismissibleChange={(dismissible) => {
+					checkoutDismissible = dismissible;
+				}}
 			/>
 		{/if}
 	</Dialog.Content>

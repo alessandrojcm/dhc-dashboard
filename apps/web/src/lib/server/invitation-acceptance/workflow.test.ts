@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { applyRouteEffects } from "./apply";
 import {
 	continueToPayment,
 	previewPricing,
@@ -36,7 +37,7 @@ describe("Invitation Acceptance workflow", () => {
 			["continue to payment", continueToPayment],
 			["pricing", previewPricing],
 		])(
-			"%s restarts, clears proof, and never calls Phoenix",
+			"%s restarts, clears nothing, and never calls Phoenix",
 			async (_l, run) => {
 				const { api, calls } = inMemoryAcceptanceApi();
 				const { cookies } = recordingCookieStore();
@@ -44,12 +45,13 @@ describe("Invitation Acceptance workflow", () => {
 				const outcome = await run({ api, cookies });
 
 				expect(outcome.type).toBe("RESTART_VERIFICATION");
-				expect(outcome.effects).toEqual([{ type: "clearAcceptanceProof" }]);
+				// A request that read no proof must not clear one stored meanwhile.
+				expect(outcome.effects).toEqual([]);
 				expect(calls).toEqual([]);
 			},
 		);
 
-		it("payment without proof fails terminally and clears proof", async () => {
+		it("payment without proof fails terminally and clears nothing", async () => {
 			const { api, calls } = inMemoryAcceptanceApi();
 			const { cookies } = recordingCookieStore();
 
@@ -58,7 +60,7 @@ describe("Invitation Acceptance workflow", () => {
 			expect(outcome).toMatchObject({
 				type: "PAYMENT_FAILED",
 				recoverable: false,
-				effects: [{ type: "clearAcceptanceProof" }],
+				effects: [],
 			});
 			expect(calls).toEqual([]);
 		});
@@ -71,7 +73,7 @@ describe("Invitation Acceptance workflow", () => {
 			["continue to payment", continueToPayment, "continueAcceptance"],
 			["pricing", previewPricing, "previewPricing"],
 		] as const)(
-			"%s yields the same restart outcome",
+			"%s yields the same restart outcome and leaves the dead handle in the jar",
 			async (_label, run, op) => {
 				const { api, calls } = inMemoryAcceptanceApi({
 					[op]: acceptanceView("restartVerification", {}, 409),
@@ -80,15 +82,12 @@ describe("Invitation Acceptance workflow", () => {
 
 				const outcome = await run({ api, cookies });
 
-				expect(outcome).toEqual({
-					type: "RESTART_VERIFICATION",
-					effects: [{ type: "clearAcceptanceProof" }],
-				});
+				expect(outcome).toEqual({ type: "RESTART_VERIFICATION", effects: [] });
 				expect(calls).toEqual([{ op, proof: "proof" }]);
 			},
 		);
 
-		it("payment yields a terminal failure with the same proof-clearing effect", async () => {
+		it("payment yields a terminal failure that leaves the dead handle in the jar", async () => {
 			const { api } = inMemoryAcceptanceApi({
 				submitPayment: acceptanceView("restartVerification", {}, 409),
 			});
@@ -96,11 +95,11 @@ describe("Invitation Acceptance workflow", () => {
 
 			const outcome = await submitInvitationPayment({ api, cookies }, payment);
 
-			expect(outcome).toMatchObject({
+			expect(outcome).toEqual({
 				type: "PAYMENT_FAILED",
 				message: "Invitation verification has expired. Please verify again.",
 				recoverable: false,
-				effects: [{ type: "clearAcceptanceProof" }],
+				effects: [],
 			});
 		});
 
@@ -119,7 +118,7 @@ describe("Invitation Acceptance workflow", () => {
 				type: "PAYMENT_FAILED",
 				message: "Payment could not be completed",
 				recoverable: false,
-				effects: [{ type: "clearAcceptanceProof" }],
+				effects: [],
 			});
 		});
 	});
@@ -147,7 +146,7 @@ describe("Invitation Acceptance workflow", () => {
 						type: "establishSignInHandoff",
 						invitationEmail: "invitee@example.com",
 					},
-					{ type: "clearAcceptanceProof" },
+					{ type: "clearAcceptanceProof", proof: "proof" },
 				]);
 			},
 		);
@@ -378,12 +377,40 @@ describe("Invitation Acceptance workflow", () => {
 			expect(calls[0]?.proof).toBe("stale");
 		});
 
-		it("rejects and clears proof when Phoenix answers restart", async () => {
+		it("a refusal keeps a live proof and sends the person to the live flow's step", async () => {
+			// A second tab still on step 1 verifies after Discord OAuth: Phoenix
+			// refuses to re-open, but the held handle is alive.
+			const { api, calls } = inMemoryAcceptanceApi({
+				verify: {
+					result: acceptanceView("restartVerification", {}, 422),
+					issuedProof: undefined,
+				},
+				show: acceptanceView("paymentReady"),
+			});
+			const store = recordingCookieStore({ proof: "live" });
+
+			const outcome = await verifyInvitationCredentials(
+				{ api, cookies: store.cookies },
+				credentials,
+			);
+			applyRouteEffects(outcome.effects, store.cookies);
+
+			expect(outcome).toEqual({
+				type: "SHOW",
+				view: { state: "paymentReady" },
+				effects: [],
+			});
+			expect(calls.map((call) => call.op)).toEqual(["verify", "show"]);
+			expect(store.proof).toBe("live");
+		});
+
+		it("a refusal whose handle Phoenix reads as dead leaves it in the jar", async () => {
 			const { api } = inMemoryAcceptanceApi({
 				verify: {
 					result: acceptanceView("restartVerification", {}, 422),
 					issuedProof: undefined,
 				},
+				show: acceptanceView("restartVerification", {}, 409),
 			});
 			const { cookies } = recordingCookieStore({ proof: "stale" });
 
@@ -395,8 +422,30 @@ describe("Invitation Acceptance workflow", () => {
 			expect(outcome).toEqual({
 				type: "REJECTED",
 				reason: "restart",
-				effects: [{ type: "clearAcceptanceProof" }],
+				effects: [],
 			});
+		});
+
+		it("a refusal without a proof clears nothing and asks Phoenix nothing more", async () => {
+			const { api, calls } = inMemoryAcceptanceApi({
+				verify: {
+					result: acceptanceView("restartVerification", {}, 422),
+					issuedProof: undefined,
+				},
+			});
+			const { cookies } = recordingCookieStore();
+
+			const outcome = await verifyInvitationCredentials(
+				{ api, cookies },
+				credentials,
+			);
+
+			expect(outcome).toEqual({
+				type: "REJECTED",
+				reason: "restart",
+				effects: [],
+			});
+			expect(calls.map((call) => call.op)).toEqual(["verify"]);
 		});
 
 		it("rejects without storing anything when no proof was issued", async () => {
@@ -443,7 +492,7 @@ describe("Invitation Acceptance workflow", () => {
 	});
 
 	describe("restart Discord verification", () => {
-		it("cancels the Discord claim and clears the proof", async () => {
+		it("cancels the Discord claim and leaves the now-dead handle in the jar", async () => {
 			const { api, calls } = inMemoryAcceptanceApi({
 				cancelDiscord: acceptanceView("restartVerification"),
 			});
@@ -451,14 +500,11 @@ describe("Invitation Acceptance workflow", () => {
 
 			const outcome = await restartDiscordVerification({ api, cookies });
 
-			expect(outcome).toEqual({
-				type: "RESTART_VERIFICATION",
-				effects: [{ type: "clearAcceptanceProof" }],
-			});
+			expect(outcome).toEqual({ type: "RESTART_VERIFICATION", effects: [] });
 			expect(calls).toEqual([{ op: "cancelDiscord", proof: "proof" }]);
 		});
 
-		it("still clears the proof when Phoenix cannot be reached", async () => {
+		it("clears nothing when Phoenix cannot be reached either", async () => {
 			const { api } = inMemoryAcceptanceApi({
 				cancelDiscord: { kind: "unavailable", reason: "network" },
 			});
@@ -466,7 +512,7 @@ describe("Invitation Acceptance workflow", () => {
 
 			const outcome = await restartDiscordVerification({ api, cookies });
 
-			expect(outcome.effects).toEqual([{ type: "clearAcceptanceProof" }]);
+			expect(outcome).toEqual({ type: "RESTART_VERIFICATION", effects: [] });
 		});
 
 		it("does not call Phoenix without a proof", async () => {

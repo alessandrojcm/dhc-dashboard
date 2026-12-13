@@ -221,7 +221,64 @@ describe("determinePushStatus", () => {
 			userAgent: "UA",
 		});
 
-		expect(status.kind).toBe("error");
+		expect(status).toMatchObject({ kind: "error", subscribed: false });
+	});
+
+	it("keeps turn-off reachable when the config read fails on a subscribed device", async () => {
+		const status = await determinePushStatus({
+			browser: fakeBrowser(fakeSubscription("https://push.example/existing")),
+			server: fakeServer({ config: vi.fn(async () => null) }),
+			environment: capableEnvironment,
+			userAgent: "UA",
+		});
+
+		expect(status).toMatchObject({ kind: "error", subscribed: true });
+	});
+
+	it("reports an error, not off, when the browser subscription cannot be read", async () => {
+		const server = fakeServer();
+		const status = await determinePushStatus({
+			browser: {
+				getSubscription: vi.fn(async () => {
+					throw new Error("lookup");
+				}),
+				subscribe: vi.fn(),
+			},
+			server,
+			environment: capableEnvironment,
+			userAgent: "UA",
+		});
+
+		// The browser may still hold a subscription Phoenix keeps pushing to.
+		expect(status).toMatchObject({
+			kind: "error",
+			vapidPublicKey: vapid,
+			subscribed: true,
+		});
+		expect(server.register).not.toHaveBeenCalled();
+	});
+
+	it("reports an error, not off, when a rotated-key subscription cannot be dropped", async () => {
+		const stale = fakeSubscription(
+			"https://push.example/stale",
+			new Uint8Array([4, 9, 9]),
+		);
+		stale.unsubscribe.mockResolvedValue(false);
+
+		const status = await determinePushStatus({
+			browser: fakeBrowser(stale),
+			server: fakeServer(),
+			environment: capableEnvironment,
+			userAgent: "UA",
+		});
+
+		// The browser refuses a new-key subscription while this one exists, so
+		// "off" would offer an enable that cannot succeed.
+		expect(status).toMatchObject({
+			kind: "error",
+			vapidPublicKey: vapid,
+			subscribed: true,
+		});
 	});
 });
 
@@ -258,9 +315,25 @@ describe("enablePush", () => {
 			userAgent: "UA",
 		});
 
-		expect(status.kind).toBe("error");
+		expect(status).toMatchObject({ kind: "error", subscribed: false });
 		// Otherwise the browser would keep a subscription nothing ever sends to.
 		expect(created.unsubscribe).toHaveBeenCalledTimes(1);
+	});
+
+	it("still reports subscribed when the rollback fails", async () => {
+		const created = fakeSubscription("https://push.example/new");
+		created.unsubscribe.mockRejectedValue(new Error("push service"));
+		const browser = fakeBrowser(null, async () => created);
+		const server = fakeServer({ register: vi.fn(async () => false) });
+
+		const status = await enablePush({
+			browser,
+			server,
+			vapidPublicKey: vapid,
+			userAgent: "UA",
+		});
+
+		expect(status).toMatchObject({ kind: "error", subscribed: true });
 	});
 
 	it("turns a permission refusal into the denied explanation, not an error", async () => {

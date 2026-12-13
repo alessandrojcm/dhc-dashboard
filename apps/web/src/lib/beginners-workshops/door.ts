@@ -13,10 +13,14 @@ import { formatDublinInstant, formatDublinTime } from "#lib/club-calendar.js";
 
 export type DoorFilter = "to_arrive" | "in" | "all";
 
+/** The person's own name, `""` once they were anonymised. */
+function ownName(person: BeginnersWorkshopDoorPerson): string {
+	return [person.firstName, person.lastName].filter(Boolean).join(" ");
+}
+
 /** `Ciara Byrne`, or that the person was anonymised. */
 export function doorName(person: BeginnersWorkshopDoorPerson): string {
-	const name = [person.firstName, person.lastName].filter(Boolean).join(" ");
-	return name || "Personal details removed";
+	return ownName(person) || "Personal details removed";
 }
 
 /** The "N of M in" counter: everyone with a seat, and how many are in. */
@@ -29,6 +33,8 @@ export function doorCount(door: BeginnersWorkshopDoor) {
 /**
  * The people shown: a name search looks through everyone (so a person
  * already in is still found); otherwise the To arrive / In / All filter.
+ * The search reads only the person's own name, never the placeholder shown
+ * for an anonymised person, so "removed" does not find everyone anonymised.
  */
 export function visiblePeople(
 	people: BeginnersWorkshopDoorPerson[],
@@ -38,7 +44,7 @@ export function visiblePeople(
 	const query = search.trim().toLocaleLowerCase();
 	if (query) {
 		return people.filter((person) =>
-			doorName(person).toLocaleLowerCase().includes(query),
+			ownName(person).toLocaleLowerCase().includes(query),
 		);
 	}
 	if (filter === "to_arrive") return people.filter((p) => !p.checkedIn);

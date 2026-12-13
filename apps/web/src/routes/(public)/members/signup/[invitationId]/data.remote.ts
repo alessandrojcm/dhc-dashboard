@@ -41,6 +41,13 @@ export const validateInvitation = form(inviteValidationSchema, async (data) => {
 		email: data.email,
 		dateOfBirth: dayjs(data.dateOfBirth).format("YYYY-MM-DD"),
 	});
+	if (outcome.type === "SHOW" || outcome.type === "REDIRECT_TO_SUCCESS") {
+		applyInvitationRouteOutcome(outcome, {
+			cookies: deps.cookies,
+			invitationId,
+			mode: "redirect",
+		});
+	}
 	applyRouteEffects(outcome.effects, deps.cookies);
 
 	if (outcome.type === "REJECTED") {

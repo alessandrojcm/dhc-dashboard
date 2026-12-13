@@ -1,3 +1,4 @@
+import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
 	destinationBody,
@@ -5,6 +6,7 @@ import {
 	destinationValues,
 	directionsHref,
 } from "#lib/destinations.js";
+import { destinationEntries } from "#lib/schemas/fields.js";
 
 describe("destinationLines", () => {
 	it("shows the manual text as one line", () => {
@@ -115,5 +117,18 @@ describe("destinationValues", () => {
 			destination_text: "",
 			destination_place_id: "",
 		});
+	});
+});
+
+describe("destinationEntries", () => {
+	const accepts = (destination_text: string) =>
+		v.safeParse(v.object(destinationEntries), { destination_text }).success;
+
+	it("counts graphemes of the trimmed text, like Phoenix's 500 limit", () => {
+		// 😀 is two UTF-16 units but one grapheme; padding is trimmed before saving.
+		expect(accepts("😀".repeat(500))).toBe(true);
+		expect(accepts(` ${"a".repeat(500)} `)).toBe(true);
+		expect(accepts("a".repeat(501))).toBe(false);
+		expect(accepts("😀".repeat(501))).toBe(false);
 	});
 });

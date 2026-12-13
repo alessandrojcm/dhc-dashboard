@@ -28,13 +28,15 @@ export type PaymentOutcome =
 	| {
 			type: "PAYMENT_FAILED";
 			message: string;
-			/** `false` once the proof is gone and the invitee must verify again. */
+			/** `false` once the handle is dead and the invitee must verify again. */
 			recoverable: boolean;
 			effects: RouteEffect[];
 	  };
 
 export type VerificationOutcome =
 	| { type: "VERIFIED"; effects: RouteEffect[] }
+	/** Refused, but the browser holds a live flow: go to its current step. */
+	| Extract<InvitationRouteOutcome, { type: "SHOW" | "REDIRECT_TO_SUCCESS" }>
 	| {
 			type: "REJECTED";
 			reason:
@@ -53,6 +55,9 @@ export type RestartOutcome = Extract<
 export type PricingOutcome =
 	| { type: "PRICING"; pricing: PlanPricing; effects: RouteEffect[] }
 	| InvitationRouteOutcome;
+
+/** Stands in for a proof when verify's answer is judged; never stored or cleared. */
+const credentialsEvidence = "invitation-credentials";
 
 /** Phoenix answers a terminally declined payment with 402, whatever the safe view says. */
 const PAYMENT_DECLINED_HTTP_STATUS = 402;
@@ -75,10 +80,10 @@ async function decideAfter(
 	) => Promise<AcceptanceApiResult>,
 ): Promise<InvitationRouteOutcome> {
 	const proof = deps.cookies.readProof();
-	if (!proof) return decideInvitationRoute({ hasAcceptanceProof: false });
+	if (!proof) return decideInvitationRoute({ proof: undefined });
 
 	const result = await operation(deps.api, proof);
-	return decideInvitationRoute({ hasAcceptanceProof: true, result });
+	return decideInvitationRoute({ proof, result });
 }
 
 /** Initial `/members/signup/[invitationId]` load. */
@@ -121,12 +126,12 @@ export async function submitInvitationPayment(
 			type: "PAYMENT_FAILED",
 			message: paymentMessages.expired,
 			recoverable: false,
-			effects: [{ type: "clearAcceptanceProof" }],
+			effects: [],
 		};
 	}
 
 	const result = await deps.api.submitPayment(proof, payment);
-	const outcome = decideInvitationRoute({ hasAcceptanceProof: true, result });
+	const outcome = decideInvitationRoute({ proof, result });
 
 	switch (outcome.type) {
 		case "REDIRECT_TO_SUCCESS":
@@ -189,22 +194,21 @@ function paymentFailureMessage(result: AcceptanceApiResult): string {
 
 /**
  * Handle-bound pricing preview. A `restartVerification` answer is the same
- * outcome the page and every other command produce — including clearing the
- * stale proof — so a later retry is not stuck on a dead handle.
+ * outcome the page and every other command produce.
  */
 export async function previewPricing(
 	deps: InvitationAcceptanceDeps,
 	code?: string,
 ): Promise<PricingOutcome> {
 	const proof = deps.cookies.readProof();
-	if (!proof) return decideInvitationRoute({ hasAcceptanceProof: false });
+	if (!proof) return decideInvitationRoute({ proof: undefined });
 
 	const result = await deps.api.previewPricing(proof, code);
 	if (result.kind === "pricing") {
 		return { type: "PRICING", pricing: result.pricing, effects: [] };
 	}
 
-	return decideInvitationRoute({ hasAcceptanceProof: true, result });
+	return decideInvitationRoute({ proof, result });
 }
 
 /**
@@ -217,46 +221,60 @@ export async function verifyInvitationCredentials(
 	deps: InvitationAcceptanceDeps,
 	credentials: InvitationCredentials,
 ): Promise<VerificationOutcome> {
-	const { result, issuedProof } = await deps.api.verify(
-		deps.cookies.readProof(),
-		credentials,
-	);
-	const outcome = decideInvitationRoute({ hasAcceptanceProof: true, result });
+	const proof = deps.cookies.readProof();
+	const { result, issuedProof } = await deps.api.verify(proof, credentials);
+	// Verify's answer judges the credentials, not the held proof: the
+	// credentials are the evidence that lets the decision read it, and none of
+	// its effects are taken, so a refusal never clears the cookie by itself.
+	const answer = decideInvitationRoute({
+		proof: credentialsEvidence,
+		result,
+	});
 
-	if (outcome.type === "RESTART_VERIFICATION") {
-		return { type: "REJECTED", reason: "restart", effects: outcome.effects };
+	if (answer.type === "SHOW" && answer.view.state === "awaitingDiscord") {
+		if (!issuedProof) {
+			return { type: "REJECTED", reason: "no_proof_issued", effects: [] };
+		}
+		return {
+			type: "VERIFIED",
+			effects: [{ type: "storeProof", proof: issuedProof }],
+		};
 	}
-	if (outcome.type === "UNAVAILABLE") {
+	if (answer.type === "UNAVAILABLE") {
 		return { type: "REJECTED", reason: "unavailable", effects: [] };
 	}
-	if (outcome.type !== "SHOW" || outcome.view.state !== "awaitingDiscord") {
+	if (answer.type !== "RESTART_VERIFICATION") {
 		return { type: "REJECTED", reason: "unexpected_state", effects: [] };
 	}
-	if (!issuedProof) {
-		return { type: "REJECTED", reason: "no_proof_issued", effects: [] };
-	}
+	if (!proof) return { type: "REJECTED", reason: "restart", effects: [] };
 
-	return {
-		type: "VERIFIED",
-		effects: [{ type: "storeProof", proof: issuedProof }],
-	};
+	// Phoenix refuses to re-open a flow already past Discord OAuth (a second
+	// tab still on step 1, or Back). Only Phoenix's read of the held proof
+	// says whether that flow is alive: send a live one to its current step.
+	// A dead one is left in the jar, like every dead handle.
+	const current = await readInvitationPage(deps);
+	switch (current.type) {
+		case "SHOW":
+		case "REDIRECT_TO_SUCCESS":
+			return current;
+		case "RESTART_VERIFICATION":
+			return { type: "REJECTED", reason: "restart", effects: [] };
+		case "UNAVAILABLE":
+			return { type: "REJECTED", reason: "unavailable", effects: [] };
+		case "REJECTED":
+			return { type: "REJECTED", reason: "unexpected_state", effects: [] };
+	}
 }
 
 /**
- * Release the Discord claim and forget the proof. The proof is cleared even
- * when Phoenix cannot be reached: the browser must never keep a handle it has
- * asked to abandon.
+ * Release the Discord claim. Phoenix ends the session, so the handle left in
+ * the jar is dead and the page answers it with a restart; it is not cleared,
+ * because a delete could erase a newer proof another request just stored.
  */
 export async function restartDiscordVerification(
 	deps: InvitationAcceptanceDeps,
 ): Promise<RestartOutcome> {
 	const proof = deps.cookies.readProof();
-	if (proof) {
-		await deps.api.cancelDiscord(proof);
-	}
-
-	return {
-		type: "RESTART_VERIFICATION",
-		effects: [{ type: "clearAcceptanceProof" }],
-	};
+	if (proof) await deps.api.cancelDiscord(proof);
+	return { type: "RESTART_VERIFICATION", effects: [] };
 }

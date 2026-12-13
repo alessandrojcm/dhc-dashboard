@@ -75,8 +75,9 @@ export function overrideRangeLabel(
 export function overrideSummary(
 	override: Pick<TrainingAnnouncementOverride, "title" | "message">,
 ): string {
-	const replacesTitle = (override.title ?? "") !== "";
-	const replacesMessage = (override.message ?? "") !== "";
+	// The same blank rule as `validateOverrideDraft`: whitespace is no copy.
+	const replacesTitle = (override.title ?? "").trim() !== "";
+	const replacesMessage = (override.message ?? "").trim() !== "";
 	if (replacesTitle && replacesMessage) return "Replaces the title and message";
 	if (replacesTitle) return "Replaces the title";
 	if (replacesMessage) return "Replaces the message";

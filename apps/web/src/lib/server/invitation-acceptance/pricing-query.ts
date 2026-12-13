@@ -5,7 +5,8 @@ import { previewPricing } from "./workflow";
 
 /**
  * Read-only remote-query boundary. SvelteKit forbids cookie writes in queries;
- * the page load or a command applies any cleanup requested by the workflow.
+ * a dead handle is left in the jar anyway, and the page load applies the
+ * effects of an accepted flow.
  */
 export async function readInvitationPricing(
 	deps: InvitationAcceptanceDeps,

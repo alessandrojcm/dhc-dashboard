@@ -122,7 +122,13 @@ function harness(
 	const visits: string[] = [];
 	const notify = { success: vi.fn(), error: vi.fn() };
 	const listCalls: Options<InventoryItemsListData>[] = [];
-	const known = options.items ?? [longsword, mask];
+	const known = [...(options.items ?? [longsword, mask])];
+	/** Phoenix commits a command: its show read serves `next` from now on. */
+	const commit = (next: InventoryOperatorItem) => {
+		const index = known.findIndex((candidate) => candidate.id === next.id);
+		if (index === -1) known.push(next);
+		else known[index] = next;
+	};
 	const go = (href: string) => {
 		url = new URL(href, ORIGIN);
 	};
@@ -184,6 +190,7 @@ function harness(
 			return url;
 		},
 		go,
+		commit,
 		listed: () =>
 			vi.waitFor(() => expect(workbench.items.length).toBeGreaterThan(0)),
 		selectedLoaded: () =>
@@ -459,6 +466,7 @@ describe("createItemWorkbench", () => {
 			const invalidate = vi.spyOn(h.queryClient, "invalidateQueries");
 			h.workbench.drafts!.notes = "Sharpened";
 			const answered = item({ notes: "Sharpened" });
+			h.commit(answered);
 
 			await h.workbench.enhance.update(
 				submission({ ok: true, data: answered }),
@@ -488,6 +496,33 @@ describe("createItemWorkbench", () => {
 			expect(h.workbench.dirty.details).toBe(true);
 			expect(h.workbench.succeeded("details")).toBe(false);
 			expect(h.notify.error).not.toHaveBeenCalled();
+		});
+
+		it("stays on the newer item when an older form's answer arrives last", async () => {
+			const h = await managing();
+			const saved = item({ notes: "Sharpened" });
+			const inMaintenance = item({
+				notes: "Sharpened",
+				availability: { available: false, status: "maintenance" },
+			});
+			const details = pendingSubmission({ ok: true, data: saved });
+			const maintenance = pendingSubmission({ ok: true, data: inMaintenance });
+			const updating = h.workbench.enhance.update(details.form);
+			const starting = h.workbench.enhance.startMaintenance(maintenance.form);
+			h.commit(inMaintenance);
+
+			maintenance.answer();
+			await starting;
+			details.answer();
+			await updating;
+
+			expect(h.workbench.succeeded("details")).toBe(true);
+			expect(h.workbench.selected?.availability.status).toBe("maintenance");
+			expect(h.workbench.drafts?.notes).toBe("Sharpened");
+			expect(h.workbench.dirty.details).toBe(false);
+			await vi.waitFor(() =>
+				expect(h.workbench.selected?.availability.status).toBe("maintenance"),
+			);
 		});
 
 		it("does nothing for a submission that failed validation", async () => {
@@ -676,6 +711,7 @@ describe("createItemWorkbench", () => {
 				archivedAt: "2026-10-12T10:00:00Z",
 				availability: { available: false, status: "archived" },
 			});
+			h.commit(archived);
 
 			await h.workbench.enhance.archive(
 				submission({ ok: true, data: archived }),

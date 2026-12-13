@@ -4,7 +4,8 @@ import * as Alert from "#lib/components/ui/alert/index.js";
 import { Button } from "#lib/components/ui/button/index.js";
 import LoaderCircle from "#lib/components/ui/loader-circle.svelte";
 import {
-	workshopCheckoutPresentation,
+	checkoutPresentationOf,
+	paymentTakenUnregistered,
 	type CheckoutFailure,
 	type WorkshopCheckoutState,
 } from "./workshop-checkout-machine";
@@ -34,7 +35,8 @@ const {
 	paymentElement?: Snippet;
 } = $props();
 
-const presentation = $derived(workshopCheckoutPresentation[state]);
+const presentation = $derived(checkoutPresentationOf(state, failure));
+const paymentTaken = $derived(paymentTakenUnregistered(state, failure));
 const showForm = $derived(
 	!presentation.showRetry &&
 		(presentation.showPaymentElement || presentation.confirmBusy),
@@ -53,10 +55,19 @@ const showForm = $derived(
 		<div class="space-y-4 p-1">
 			{#if presentation.showRetry}
 				<Alert.Root variant="destructive" class="w-full">
-					<Alert.Title>Registration Failed</Alert.Title>
-					<Alert.Description>
-						{failure?.message ?? "Registration failed"}
-					</Alert.Description>
+					{#if paymentTaken}
+						<Alert.Title>Payment received</Alert.Title>
+						<Alert.Description>
+							Your payment went through, but we could not complete your
+							registration. Try again to finish registering; you will not be
+							charged again.
+						</Alert.Description>
+					{:else}
+						<Alert.Title>Registration Failed</Alert.Title>
+						<Alert.Description>
+							{failure?.message ?? "Registration failed"}
+						</Alert.Description>
+					{/if}
 					<div class="mt-2 flex gap-2">
 						<Button variant="outline" size="sm" onclick={onretry}>
 							Try Again

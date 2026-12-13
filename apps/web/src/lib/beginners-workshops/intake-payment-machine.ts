@@ -23,7 +23,9 @@
  *   the person starts it by hand, so the page never POSTs twice on its own
  *   and never remounts a session it already handed to the widget. The start
  *   is not tied to the view, so a view that changes while the POST is in
- *   flight (the form's own reload) never cancels it.
+ *   flight (the form's own reload) never cancels it, and its refusal stays
+ *   shown beside a `full` view. Once the view is `paid` or `closed` a
+ *   refusal no longer applies: it is dropped, and a late one is not kept.
  * - `view`: which of Phoenix's actions the page offers. `awaitingPayment`
  *   (`payment_in_progress`) asks Phoenix again `refreshMs` after every new
  *   view, until it reports another state. `confirmPlace` is the Carried Fee
@@ -85,6 +87,20 @@ export function intakeRoute(page: BeginnersIntakePage): IntakeRoute {
 	return "settled";
 }
 
+/**
+ * Whether Phoenix's view has settled the Intake for good (`paid` or
+ * `closed`): a start refusal no longer applies there and is dropped. A
+ * `full` view keeps it, since seats may free up and the person may retry.
+ */
+function concluded(page: BeginnersIntakePage) {
+	return page.state === "paid" || page.state === "closed";
+}
+
+/** A start refusal, unless Phoenix's view has already concluded the Intake. */
+function refusalFor(page: BeginnersIntakePage, refusal: string) {
+	return concluded(page) ? null : refusal;
+}
+
 export const intakePaymentMachine = setup({
 	// SAFETY: XState's `setup({ types })` reads only the *types* of these
 	// placeholders; the empty objects are never used as values.
@@ -101,9 +117,12 @@ export const intakePaymentMachine = setup({
 	actions: {
 		/** Ask Phoenix for its view again (the host reloads the page's load). */
 		refresh: () => {},
-		adoptPage: assign({
-			page: ({ context, event }) =>
-				event.type === "PAGE" ? event.page : context.page,
+		adoptPage: assign(({ context, event }) => {
+			if (event.type !== "PAGE") return {};
+			return {
+				page: event.page,
+				refusal: concluded(event.page) ? null : context.refusal,
+			};
 		}),
 	},
 	guards: {
@@ -160,8 +179,10 @@ export const intakePaymentMachine = setup({
 										guard: ({ event }) => event.output?.ok === false,
 										target: "refused",
 										actions: assign({
-											refusal: ({ event }) =>
-												event.output?.ok === false ? event.output.error : null,
+											refusal: ({ context, event }) =>
+												event.output?.ok === false
+													? refusalFor(context.page, event.output.error)
+													: null,
 										}),
 									},
 									// A hold created before the embedded migration redirects
@@ -170,7 +191,10 @@ export const intakePaymentMachine = setup({
 								],
 								onError: {
 									target: "refused",
-									actions: assign({ refusal: START_FAILED }),
+									actions: assign({
+										refusal: ({ context }) =>
+											refusalFor(context.page, START_FAILED),
+									}),
 								},
 							},
 						},

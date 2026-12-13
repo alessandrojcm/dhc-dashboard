@@ -24,6 +24,10 @@ describe("report wording", () => {
 	it("says days and figures, and nothing when there is nothing to measure", () => {
 		expect(formatDays(1)).toBe("1 day");
 		expect(formatDays(274.5)).toBe("274.5 days");
+		// The unit follows the printed figure, not the raw value.
+		expect(formatDays(1.04)).toBe("1 day");
+		expect(formatDays(0.96)).toBe("1 day");
+		expect(formatDays(1.05)).toBe("1.1 days");
 		expect(formatDays(null)).toBe("—");
 		expect(formatFigure(4)).toBe("4");
 		expect(formatFigure(null)).toBe("—");

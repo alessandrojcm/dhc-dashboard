@@ -5,6 +5,22 @@ import {
 	type CookieWriter,
 } from "#lib/server/trusted-cookie-forwarding.js";
 
+/**
+ * One comma-joined Set-Cookie header with no getSetCookie() separation: the
+ * fallback path that splits the combined header itself.
+ */
+function combinedHeaders(setCookie: string) {
+	const headers = new Headers({ "set-cookie": setCookie });
+	headers.getSetCookie = () => [];
+	return headers;
+}
+
+function separateHeaders(...setCookies: string[]) {
+	const headers = new Headers();
+	for (const setCookie of setCookies) headers.append("set-cookie", setCookie);
+	return headers;
+}
+
 function cookieWriter() {
 	return {
 		set: vi.fn<CookieWriter["set"]>(),
@@ -41,10 +57,9 @@ describe("trusted Phoenix cookie forwarding", () => {
 
 	it("forwards multiple cookies without splitting the comma in Expires", () => {
 		const cookies = cookieWriter();
-		const headers = new Headers({
-			"set-cookie":
-				"_dhc_session=first; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/; HttpOnly, discord_oauth_state=second; Path=/auth/discord/callback; Max-Age=300; Secure; SameSite=None",
-		});
+		const headers = combinedHeaders(
+			"_dhc_session=first; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/; HttpOnly, discord_oauth_state=second; Path=/auth/discord/callback; Max-Age=300; Secure; SameSite=None",
+		);
 
 		expect(forwardTrustedResponseCookies(cookies, headers)).toEqual([
 			"_dhc_session",
@@ -76,9 +91,9 @@ describe("trusted Phoenix cookie forwarding", () => {
 	it("ignores malformed cookies and unsupported attribute values", () => {
 		const cookies = cookieWriter();
 		const overflowingMaxAge = "9".repeat(400);
-		const headers = new Headers({
-			"set-cookie": `missing-value, =missing-name; Path=/, pathless=value, valid=value; Path=/kept; Max-Age=${overflowingMaxAge}; Expires=not-a-date; SameSite=invalid; Domain=bad domain`,
-		});
+		const headers = combinedHeaders(
+			`missing-value, =missing-name; Path=/, pathless=value, valid=value; Path=/kept; Max-Age=${overflowingMaxAge}; Expires=not-a-date; SameSite=invalid; Domain=bad domain`,
+		);
 
 		expect(forwardTrustedResponseCookies(cookies, headers)).toEqual(["valid"]);
 		expect(cookies.set).toHaveBeenCalledTimes(1);
@@ -93,6 +108,48 @@ describe("trusted Phoenix cookie forwarding", () => {
 		expect(options).not.toHaveProperty("expires");
 		expect(options?.sameSite).toBe(false);
 		expect(options).not.toHaveProperty("domain");
+	});
+
+	it("forwards separate Set-Cookie headers without splitting them again", () => {
+		const cookies = cookieWriter();
+		const headers = separateHeaders(
+			"_dhc_session=first; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/",
+			'quoted="signed-value"; Path=/',
+		);
+
+		expect(forwardTrustedResponseCookies(cookies, headers)).toEqual([
+			"_dhc_session",
+			"quoted",
+		]);
+		expect(cookies.set).toHaveBeenNthCalledWith(
+			2,
+			"quoted",
+			'"signed-value"',
+			expect.objectContaining({ path: "/" }),
+		);
+	});
+
+	it("refuses a value outside RFC 6265 cookie-octets instead of forwarding part of it", () => {
+		const cookies = cookieWriter();
+		const headers = separateHeaders(
+			"flash=a,admin=1; Path=/",
+			'quote=a"b; Path=/',
+			"slash=a\\b; Path=/",
+			'open="unterminated; Path=/',
+		);
+
+		expect(forwardTrustedResponseCookies(cookies, headers)).toEqual([]);
+		expect(cookies.set).not.toHaveBeenCalled();
+	});
+
+	it("refuses a separated header that still holds several folded cookies", () => {
+		const cookies = cookieWriter();
+		const headers = separateHeaders(
+			"_dhc_session=first; Path=/; HttpOnly, other=second; Path=/elsewhere",
+		);
+
+		expect(forwardTrustedResponseCookies(cookies, headers)).toEqual([]);
+		expect(cookies.set).not.toHaveBeenCalled();
 	});
 
 	it("does nothing when the response has no Set-Cookie header", () => {
@@ -124,10 +181,10 @@ describe("trusted Phoenix cookie forwarding", () => {
 
 	it("forwards only the requested trusted cookie", () => {
 		const cookies = cookieWriter();
-		const headers = new Headers({
-			"set-cookie":
-				"_dhc_onboarding_acceptance=proof; Path=/, _dhc_key=oauth-state; Path=/auth/discord/callback; HttpOnly",
-		});
+		const headers = separateHeaders(
+			"_dhc_onboarding_acceptance=proof; Path=/",
+			"_dhc_key=oauth-state; Path=/auth/discord/callback; HttpOnly",
+		);
 
 		expect(forwardTrustedResponseCookie(cookies, headers, "_dhc_key")).toBe(
 			true,

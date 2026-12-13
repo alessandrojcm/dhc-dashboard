@@ -26,7 +26,9 @@ export function formatRate(rate: BeginnersWorkshopReportRate | undefined) {
 /** A count of days: `1 day`, `20.5 days`, `—` when there is nothing to measure. */
 export function formatDays(days: number | null): string {
 	if (days === null) return NONE;
-	return `${decimal.format(days)} ${days === 1 ? "day" : "days"}`;
+	// The unit agrees with the figure as printed: 1.04 reads `1 day`.
+	const figure = decimal.format(days);
+	return `${figure} ${figure === "1" ? "day" : "days"}`;
 }
 
 /** A plain figure, `—` when there is nothing to measure. */

@@ -66,6 +66,21 @@ describe("parsePushPayload", () => {
 			).url,
 		).toBe("/%5C%5Cevil.example");
 	});
+
+	it("rejects control characters, which URL parsing strips or chokes on", () => {
+		for (const url of [
+			"/\t/evil.example",
+			"/\n/",
+			"/\r/",
+			"/\t/",
+			"/a\u0000b",
+			"/a\u007f",
+		]) {
+			expect(parsePushPayload(JSON.stringify({ body: "x", url })).url).toBe(
+				"/dashboard",
+			);
+		}
+	});
 });
 
 describe("resolveClickTarget", () => {
@@ -121,6 +136,31 @@ describe("resolveClickTarget", () => {
 			action: "open",
 			url: "https://dashboard.example/%5C%5Cevil.example",
 		});
+	});
+
+	it("never throws on a path that does not parse; it opens the dashboard", () => {
+		expect(resolveClickTarget([], origin, "/\t/")).toEqual({
+			action: "open",
+			url: "https://dashboard.example/dashboard",
+		});
+		expect(resolveClickTarget([], origin, "/\n/evil.example")).toEqual({
+			action: "open",
+			url: "https://dashboard.example/dashboard",
+		});
+	});
+
+	it("only focuses a client on exactly this origin", () => {
+		expect(
+			resolveClickTarget(
+				[
+					{ url: "https://dashboard.example.evil.test/", focus: true },
+					{ url: "https://dashboard.example:8443/", focus: true },
+					{ url: "not a url", focus: true },
+				],
+				origin,
+				"/",
+			),
+		).toEqual({ action: "open", url: "https://dashboard.example/" });
 	});
 
 	it("resolves a legitimate dashboard path with query and hash", () => {

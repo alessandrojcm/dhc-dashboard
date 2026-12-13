@@ -85,6 +85,7 @@ function harness(
 	const effects = {
 		adopt: vi.fn<ItemWorkbenchImplementations["adopt"]>(),
 		forget: vi.fn<ItemWorkbenchImplementations["forget"]>(),
+		refreshItem: vi.fn<ItemWorkbenchImplementations["refreshItem"]>(),
 		invalidateLists: vi.fn<ItemWorkbenchImplementations["invalidateLists"]>(),
 		rebase: vi.fn<ItemWorkbenchImplementations["rebase"]>(),
 		resetCreate: vi.fn<ItemWorkbenchImplementations["resetCreate"]>(),
@@ -107,6 +108,7 @@ function harness(
 			actions: {
 				adopt: (_, input) => effects.adopt(input),
 				forget: (_, input) => effects.forget(input),
+				refreshItem: (_, input) => effects.refreshItem(input),
 				invalidateLists: (_, input) => effects.invalidateLists(input),
 				rebase: (_, input) => effects.rebase(input),
 				resetCreate: () => effects.resetCreate(),
@@ -120,12 +122,14 @@ function harness(
 
 	/** A command submitted now, to be answered with `settle`. */
 	function submit(command: ItemCommand) {
-		const { generation, route } = actor.getSnapshot().context;
+		actor.send({ type: "SUBMITTED" });
+		const { generation, route, submitted } = actor.getSnapshot().context;
 		return (result: ItemCommandResult) =>
 			actor.send({
 				type: "SETTLED",
 				command,
 				generation,
+				sequence: submitted,
 				routeId: route.routeId,
 				result,
 			});
@@ -384,6 +388,60 @@ describe("itemWorkbenchMachine", () => {
 			expect(h.effects.visit).toHaveBeenCalledTimes(1);
 			expect(h.effects.forget).toHaveBeenCalledTimes(1);
 			expect(h.effects.adopt).not.toHaveBeenCalled();
+		});
+
+		it("refreshes the item's show read after a success, not after a refusal", () => {
+			const h = managing();
+
+			h.command("move", refused("A loan holds this item"));
+			expect(h.effects.refreshItem).not.toHaveBeenCalled();
+
+			h.command("update", ok(item()));
+			expect(h.effects.refreshItem).toHaveBeenCalledWith({
+				routeId: "item-000001",
+			});
+		});
+
+		it("never lets an older answer that arrives last regress the item", () => {
+			const drafts = itemDrafts(longsword);
+			const h = managing({ drafts });
+			const details = h.submit("update");
+			const maintenance = h.submit("startMaintenance");
+			const inMaintenance = item({
+				notes: "Sharpened",
+				availability: { available: false, status: "maintenance" },
+			});
+
+			maintenance(ok(inMaintenance));
+			details(ok(item({ notes: "Sharpened" })));
+
+			expect(h.effects.adopt).toHaveBeenCalledTimes(1);
+			expect(h.effects.adopt).toHaveBeenCalledWith({
+				routeId: "item-000001",
+				item: inMaintenance,
+			});
+			// The older answer still flashes its form and starts it again, from
+			// the newer item the page stands on.
+			expect(h.view().flashing).toBe("details");
+			expect(h.effects.rebase).toHaveBeenLastCalledWith({
+				item: inMaintenance,
+				own: "details",
+			});
+			expect(h.drafts?.item).toBe(inMaintenance);
+			expect(h.effects.refreshItem).toHaveBeenCalledTimes(2);
+		});
+
+		it("never writes a deleted item back from an earlier route's late answer", () => {
+			const h = managing();
+			const late = h.submit("update");
+			h.go({});
+			h.go({ routeId: "item-000001" });
+			h.command("delete", ok(item()));
+
+			late(ok(item({ notes: "Sharpened" })));
+
+			expect(h.effects.adopt).not.toHaveBeenCalled();
+			expect(h.effects.refreshItem).not.toHaveBeenCalled();
 		});
 
 		it("closes the delete confirmation when another item is routed", () => {

@@ -17,7 +17,7 @@ export function applyRouteEffects(
 	for (const effect of effects) {
 		switch (effect.type) {
 			case "clearAcceptanceProof":
-				cookies.clearProof();
+				cookies.clearProof(effect.proof);
 				break;
 			case "storeProof":
 				cookies.storeProof(effect.proof);

@@ -6,7 +6,11 @@
  * Phoenix twin is `DhcWeb.IntakeLinkPrivacy`.
  */
 
-const SEGMENT = /(beginners\/intake\/)[^/?#\s"'\\]+/g;
+// A path may also arrive percent-encoded (`?next=%2Fbeginners%2Fintake%2F…`),
+// with either case of hex digit. The token (URL-safe base64) never holds `%` or
+// `&`, so it stops at the next encoded separator or query parameter too. Never consume a quote or a backslash:
+// `redactPayload` rewrites serialised JSON.
+const SEGMENT = /(beginners(?:\/|%2[fF])intake(?:\/|%2[fF]))[^/?#%&\s"'\\]+/g;
 export const REDACTED = "[REDACTED]";
 
 /** Replaces every Intake link token in `text`. */

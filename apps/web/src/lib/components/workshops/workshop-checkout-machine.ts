@@ -1,4 +1,4 @@
-import { assign, fromPromise, setup } from "xstate";
+import { assign, fromPromise, not, setup } from "xstate";
 
 /**
  * Component-scoped UI machine for workshop express checkout (GH-512).
@@ -289,7 +289,12 @@ export const workshopCheckoutMachine = setup({
 						actions: assign({ failure: undefined }),
 					},
 				],
-				CANCEL: { target: "cancelled" },
+				// Stripe has taken the payment once completion fails, so the only
+				// way forward is retrying completion.
+				CANCEL: {
+					guard: not("failedWhileCompletingRegistration"),
+					target: "cancelled",
+				},
 			},
 		},
 		cancelled: {
@@ -309,6 +314,11 @@ export type WorkshopCheckoutPresentation = {
 	showRetry: boolean;
 	/** Whether the failed-phase cancel control is shown. */
 	showCancel: boolean;
+	/**
+	 * Whether the surrounding dialog may be dismissed. False once a payment may
+	 * have been taken and registration is not yet confirmed.
+	 */
+	dismissible: boolean;
 	/** Accessible status line announced to the member, if any. */
 	status: string | undefined;
 };
@@ -325,6 +335,7 @@ export const workshopCheckoutPresentation = {
 		showPaymentElement: false,
 		showRetry: false,
 		showCancel: false,
+		dismissible: true,
 		status: "Initializing payment...",
 	},
 	creatingPaymentIntent: {
@@ -333,6 +344,7 @@ export const workshopCheckoutPresentation = {
 		showPaymentElement: false,
 		showRetry: false,
 		showCancel: false,
+		dismissible: true,
 		status: "Initializing payment...",
 	},
 	preparingPaymentElement: {
@@ -341,6 +353,7 @@ export const workshopCheckoutPresentation = {
 		showPaymentElement: true,
 		showRetry: false,
 		showCancel: false,
+		dismissible: true,
 		status: "Initializing payment...",
 	},
 	ready: {
@@ -349,6 +362,7 @@ export const workshopCheckoutPresentation = {
 		showPaymentElement: true,
 		showRetry: false,
 		showCancel: false,
+		dismissible: true,
 		status: undefined,
 	},
 	confirmingPayment: {
@@ -357,6 +371,7 @@ export const workshopCheckoutPresentation = {
 		showPaymentElement: true,
 		showRetry: false,
 		showCancel: false,
+		dismissible: false,
 		status: "Processing payment...",
 	},
 	completingRegistration: {
@@ -365,6 +380,7 @@ export const workshopCheckoutPresentation = {
 		showPaymentElement: true,
 		showRetry: false,
 		showCancel: false,
+		dismissible: false,
 		status: "Processing payment...",
 	},
 	succeeded: {
@@ -373,6 +389,7 @@ export const workshopCheckoutPresentation = {
 		showPaymentElement: false,
 		showRetry: false,
 		showCancel: false,
+		dismissible: true,
 		status: undefined,
 	},
 	failed: {
@@ -381,6 +398,7 @@ export const workshopCheckoutPresentation = {
 		showPaymentElement: false,
 		showRetry: true,
 		showCancel: true,
+		dismissible: true,
 		status: undefined,
 	},
 	cancelled: {
@@ -389,6 +407,32 @@ export const workshopCheckoutPresentation = {
 		showPaymentElement: false,
 		showRetry: false,
 		showCancel: false,
+		dismissible: true,
 		status: undefined,
 	},
 } satisfies Record<WorkshopCheckoutState, WorkshopCheckoutPresentation>;
+
+/**
+ * Whether Stripe has confirmed the member's payment and registration still
+ * has to be completed: retrying completion is then the only way forward.
+ */
+export function paymentTakenUnregistered(
+	state: WorkshopCheckoutState,
+	failure: CheckoutFailure | undefined,
+): boolean {
+	return state === "failed" && failure?.stage === "completingRegistration";
+}
+
+/**
+ * The presentation for a snapshot. The failed panel depends on the failure
+ * stage: after Stripe confirmed the payment it offers no way out but retrying.
+ */
+export function checkoutPresentationOf(
+	state: WorkshopCheckoutState,
+	failure: CheckoutFailure | undefined,
+): WorkshopCheckoutPresentation {
+	const presentation = workshopCheckoutPresentation[state];
+	return paymentTakenUnregistered(state, failure)
+		? { ...presentation, showCancel: false, dismissible: false }
+		: presentation;
+}

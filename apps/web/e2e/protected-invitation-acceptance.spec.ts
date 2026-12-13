@@ -263,11 +263,12 @@ test("starts a protected Invitation Acceptance without starting Stripe or a dash
 		await expect(
 			page.getByRole("button", { name: "Verify Invitation" }),
 		).toBeVisible();
-		expect(
-			(await context.cookies()).some(
-				(cookie) => cookie.name === "_dhc_onboarding_acceptance",
-			),
-		).toBe(false);
+		// The released handle stays in the jar (a delete could erase a newer
+		// proof), but Phoenix treats it as dead: a reload starts again.
+		await page.reload();
+		await expect(
+			page.getByRole("button", { name: "Verify Invitation" }),
+		).toBeVisible();
 		const browserStorage = await page.evaluate(() => ({
 			local: Object.entries(localStorage),
 			session: Object.entries(sessionStorage),

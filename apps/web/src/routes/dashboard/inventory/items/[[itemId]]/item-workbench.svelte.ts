@@ -302,6 +302,14 @@ export function createItemWorkbench(deps: ItemWorkbenchDeps = {}) {
 						}),
 					});
 				},
+				refreshItem: (_, { routeId }) => {
+					void queryClient.invalidateQueries({
+						queryKey: inventoryItemsShowQueryKey({
+							path: { slugOrId: routeId },
+						}),
+						exact: true,
+					});
+				},
 				invalidateLists: (_, { slug }) => {
 					// Partial key: matches every filtered or paged Item list.
 					void queryClient.invalidateQueries({
@@ -540,7 +548,13 @@ export function createItemWorkbench(deps: ItemWorkbenchDeps = {}) {
 	function submitted(command: ItemCommand) {
 		return async (form: ItemCommandSubmission) => {
 			untrack(() => sync(currentRoute()));
-			const { generation, route } = actor.getSnapshot().context;
+			if (actor.getSnapshot().status !== "active") return;
+			actor.send({ type: "SUBMITTED" });
+			const {
+				generation,
+				route,
+				submitted: sequence,
+			} = actor.getSnapshot().context;
 			if (!(await form.submit())) return;
 			const result = form.result;
 			if (!result) return;
@@ -551,6 +565,7 @@ export function createItemWorkbench(deps: ItemWorkbenchDeps = {}) {
 				type: "SETTLED",
 				command,
 				generation,
+				sequence,
 				routeId: route.routeId,
 				result,
 			});
