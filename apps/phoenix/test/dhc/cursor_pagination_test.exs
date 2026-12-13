@@ -27,11 +27,13 @@ defmodule Dhc.CursorPaginationTest do
 
     test "builds both cursors for previous pages" do
       opts = %{limit: 2, sort: "name", direction: "asc", cursor: nil, q: nil}
-      rows = [%{id: "1", name: "Ada"}, %{id: "2", name: "Grace"}, %{id: "3", name: "Mary"}]
+      # The `limit + 1` rows before Mary, already reversed into display order:
+      # Ada is the probe row proving an earlier page exists.
+      rows = [%{id: "1", name: "Ada"}, %{id: "2", name: "Grace"}, %{id: "3", name: "Hedy"}]
 
       previous_cursor =
         CursorPagination.encode_cursor(
-          %{id: "3", name: "Mary"},
+          %{id: "4", name: "Mary"},
           opts,
           "previous",
           &cursor_context/1,
@@ -47,15 +49,15 @@ defmodule Dhc.CursorPaginationTest do
           &cursor_value/2
         )
 
-      # Rows arrive in query order and more than `limit` exist, so the page can
-      # continue forward from its last row and backward from its first.
-      assert previous_page.visible_rows == [%{id: "1", name: "Ada"}, %{id: "2", name: "Grace"}]
+      # The page keeps the rows nearest the cursor, so it continues forward
+      # from its last row and backward from its first.
+      assert previous_page.visible_rows == [%{id: "2", name: "Grace"}, %{id: "3", name: "Hedy"}]
 
       assert decode!(previous_page.next_cursor, opts) ==
-               %{"id" => "2", "value" => "Grace", "pageDirection" => "next"}
+               %{"id" => "3", "value" => "Hedy", "pageDirection" => "next"}
 
       assert decode!(previous_page.previous_cursor, opts) ==
-               %{"id" => "1", "value" => "Ada", "pageDirection" => "previous"}
+               %{"id" => "2", "value" => "Grace", "pageDirection" => "previous"}
     end
 
     test "a previous page with no earlier rows has no previous cursor" do

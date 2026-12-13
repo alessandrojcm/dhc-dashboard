@@ -438,6 +438,51 @@ defmodule DhcWeb.WaitlistControllerTest do
       assert is_binary(forward_cursor)
     end
 
+    test "stepping back and forward from the last page returns the same pages" do
+      for index <- 1..24 do
+        insert_waitlist_profile(
+          first_name: "Person#{String.pad_leading(to_string(index), 2, "0")}",
+          last_name: "Waitlist",
+          seconds: index
+        )
+      end
+
+      page = fn params ->
+        build_conn()
+        |> put_req_header("authorization", "Bearer admin-token")
+        |> get("/api/waitlist/entries", Keyword.put(params, :limit, 10))
+        |> json_response(200)
+        |> Map.fetch!("data")
+      end
+
+      names = fn data ->
+        Enum.map(data["entries"], &String.trim_trailing(&1["fullName"], " Waitlist"))
+      end
+
+      expected = fn range ->
+        Enum.map(range, &"Person#{String.pad_leading(to_string(&1), 2, "0")}")
+      end
+
+      first = page.([])
+      middle = page.(cursor: first["nextCursor"])
+      last = page.(cursor: middle["nextCursor"])
+      assert names.(last) == expected.(21..24)
+
+      # Back then next, repeatedly: the last page must not grow by one each time.
+      Enum.reduce(1..3, last, fn _round, last ->
+        back = page.(cursor: last["previousCursor"])
+        assert names.(back) == expected.(11..20)
+        assert is_binary(back["previousCursor"])
+
+        assert names.(page.(cursor: back["previousCursor"])) == expected.(1..10)
+
+        forward = page.(cursor: back["nextCursor"])
+        assert names.(forward) == expected.(21..24)
+        assert forward["nextCursor"] == nil
+        forward
+      end)
+    end
+
     test "supports sorting by allowed fields", %{conn: conn} do
       insert_waitlist_profile(first_name: "Older", last_name: "Person", age: 40)
       insert_waitlist_profile(first_name: "Younger", last_name: "Person", age: 20)

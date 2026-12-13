@@ -66,7 +66,7 @@ defmodule Dhc.CursorPagination do
 
   @spec page([term()], opts(), cursor(), (opts() -> map()), (term(), opts() -> term())) :: map()
   def page(rows, opts, cursor, cursor_context, cursor_value) do
-    visible_rows = Enum.take(rows, opts.limit)
+    visible_rows = visible_rows(rows, opts, cursor)
 
     %{
       visible_rows: visible_rows,
@@ -112,6 +112,16 @@ defmodule Dhc.CursorPagination do
     |> Jason.encode!()
     |> Base.url_encode64(padding: false)
   end
+
+  # A previous page is fetched `limit + 1` rows walking away from the cursor and
+  # then reversed into display order, so the probe row (the one furthest from
+  # the cursor) comes first. Keep the `limit` rows nearest the cursor; taking
+  # the first `limit` would drop the row next to the cursor and shift every
+  # later page by one.
+  defp visible_rows(rows, opts, %{"pageDirection" => "previous"}),
+    do: Enum.take(rows, -opts.limit)
+
+  defp visible_rows(rows, opts, _cursor), do: Enum.take(rows, opts.limit)
 
   defp cursor_matches?(cursor, opts, cursor_context) do
     Enum.all?(cursor_context.(opts), fn {key, value} -> cursor[key] == value end)
