@@ -38,6 +38,8 @@ mise run dev                      # 3. SvelteKit dev from apps/web
 # Testing
 mise run test-unit          # Vitest
 mise run test-browser       # Vitest Browser Mode component tests in Chromium
+mise exec -- pnpm --filter @dhc/web test:tear
+                            # Tear model tests (*.tear.ts) under Bun; property tests run with test-unit
 STRIPE_SECRET_KEY=sk_test_... mise run test-e2e
                             # Playwright + real Stripe test mode; self-starts disposable PostgreSQL, Phoenix, and SvelteKit
 mise run check              # svelte-check over src/ + tsc over e2e/ (pnpm check:e2e); NOT raw tsc on src
