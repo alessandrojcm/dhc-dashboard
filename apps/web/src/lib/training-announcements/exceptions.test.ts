@@ -39,6 +39,18 @@ describe("overrideSummary", () => {
 			"Replaces the title and message",
 		);
 	});
+
+	it("treats whitespace-only copy as no copy, like the form", () => {
+		expect(overrideSummary({ title: " ", message: "New words" })).toBe(
+			"Replaces the message",
+		);
+		expect(overrideSummary({ title: "Special", message: "\n" })).toBe(
+			"Replaces the title",
+		);
+		expect(overrideSummary({ title: " ", message: null })).toBe(
+			"No replacement copy",
+		);
+	});
 });
 
 describe("cappedExceptions", () => {

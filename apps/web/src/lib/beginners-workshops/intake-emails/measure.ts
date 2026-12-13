@@ -86,6 +86,18 @@ function marked(text: string, marks: Mark[] | undefined): string {
 	return html;
 }
 
+/**
+ * The plain text Phoenix writes for a marked run (`Dhc.Email.RichText`'s
+ * `marked/3`): the text, plus " (href)" for its first link mark unless the
+ * text is the href itself. A body has visible text when this is not blank.
+ */
+function plainText(text: string, marks: Mark[] | undefined): string {
+	const link = marks?.find((mark) => mark.type === "link");
+	if (!link) return text;
+	const href = link.attrs?.href ?? "";
+	return href === text ? text : `${text} (${href})`;
+}
+
 type Rendered = { html: string; visible: boolean };
 
 function inline(nodes: IntakeEmailNode[] | undefined, names: string[]) {
@@ -95,7 +107,7 @@ function inline(nodes: IntakeEmailNode[] | undefined, names: string[]) {
 		if (node.type === "text") {
 			const text = node.text ?? "";
 			html += marked(text, node.marks);
-			visible ||= text.trim() !== "";
+			visible ||= plainText(text, node.marks).trim() !== "";
 		} else if (node.type === "hardBreak") {
 			html += "<br>";
 		} else if (node.type === "placeholder") {
@@ -103,7 +115,7 @@ function inline(nodes: IntakeEmailNode[] | undefined, names: string[]) {
 			names.push(name);
 			const value = filler.repeat(MAXIMA.get(name) ?? 0);
 			html += marked(value, node.marks);
-			visible ||= value !== "";
+			visible ||= plainText(value, node.marks).trim() !== "";
 		}
 	}
 	return { html, visible };

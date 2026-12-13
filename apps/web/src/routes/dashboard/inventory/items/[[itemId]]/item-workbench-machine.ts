@@ -28,6 +28,16 @@ import type { DraftGroup } from "./item-drafts";
  * generation it was submitted under, so an answer that lands after the
  * operator moved to another item (or the list) only updates the cache for the
  * item it answered for; it never rebases, flashes or navigates the new route.
+ *
+ * Two forms can be in flight at once, and their answers can arrive in either
+ * order. The controller sends `SUBMITTED` as each command is sent and stamps
+ * its `SETTLED` with the `sequence` that returns. An answer adopts into a show
+ * read only if it is newer than the last one adopted there; an older one still
+ * flashes its form and starts that form again, from the newer item. Every
+ * success also refreshes the show read, so the cache converges on Phoenix even
+ * when Phoenix committed in another order. A show read the page saw deleted is
+ * never written again.
+ *
  * Leaving a mode cancels its timers (the success flash, the delayed open of a
  * created item) and its deep-link lookup. One actor per page, created and
  * stopped by the controller; never a module-scope actor.
@@ -105,6 +115,12 @@ export type ItemWorkbenchContext = {
 	/** The created item's route, opened once Add has flashed. */
 	createdHref: string | null;
 	deleteConfirmOpen: boolean;
+	/** The last `sequence` stamped by `SUBMITTED`. */
+	submitted: number;
+	/** Per show read (route key): the newest answer adopted into it. */
+	adopted: Record<string, { sequence: number; item: InventoryOperatorItem }>;
+	/** Show reads (route keys) of items the page saw deleted. */
+	deleted: string[];
 };
 
 export type ItemCommandSettled = {
@@ -112,6 +128,8 @@ export type ItemCommandSettled = {
 	command: ItemCommand;
 	/** The `generation` the command was submitted under. */
 	generation: number;
+	/** The `submitted` sequence stamped when the command was sent. */
+	sequence: number;
 	/** The `routeId` the command was submitted under. */
 	routeId: string | undefined;
 	result: ItemCommandResult;
@@ -119,6 +137,7 @@ export type ItemCommandSettled = {
 
 export type ItemWorkbenchEvent =
 	| ({ type: "ROUTED" } & WorkbenchRoute)
+	| { type: "SUBMITTED" }
 	| ItemCommandSettled
 	| { type: "CONFIRM_DELETE"; open: boolean };
 
@@ -130,6 +149,8 @@ export type ItemWorkbenchImplementations = {
 	adopt: (input: { routeId: string; item: InventoryOperatorItem }) => void;
 	/** Drops the show read `routeId` is served from. */
 	forget: (input: { routeId: string }) => void;
+	/** Refetches the show read `routeId` is served from. */
+	refreshItem: (input: { routeId: string }) => void;
 	/** Refreshes every Item list, and `slug`'s maintenance list when given. */
 	invalidateLists: (input: { slug?: string }) => void;
 	/** Rebases the management drafts on `item`; `own` starts again from it. */
@@ -174,6 +195,60 @@ function routeOf(event: ItemWorkbenchEvent): string {
 	return routeId;
 }
 
+type ItemAnswerEffect =
+	| { type: "adopt"; params: { routeId: string; item: InventoryOperatorItem } }
+	| { type: "rebase"; params: { item: InventoryOperatorItem; own: DraftGroup } }
+	| { type: "refreshItem"; params: { routeId: string } }
+	| { type: "invalidateLists"; params: { slug?: string } };
+
+/** What an answer does: the `adopted` record to keep, and its effects. */
+type ItemAnswerPlan = {
+	adopted?: ItemWorkbenchContext["adopted"];
+	effects: ItemAnswerEffect[];
+};
+
+/**
+ * What a successful answer for show read `key` does: nothing to the show read
+ * once the page saw the item deleted; otherwise it is adopted only if it is
+ * newer than the last answer adopted there, and the show read is refreshed
+ * either way. `own` (the page's current item only) starts the submitting
+ * form again from whichever item the drafts now stand on.
+ */
+function itemAnswer(
+	context: ItemWorkbenchContext,
+	event: ItemWorkbenchEvent,
+	key: string,
+	own?: DraftGroup,
+): ItemAnswerPlan {
+	const { sequence } = settled(event);
+	const item = answered(event);
+	const lists: ItemAnswerEffect = {
+		type: "invalidateLists",
+		params: { slug: item.slug },
+	};
+	if (context.deleted.includes(key)) return { effects: [lists] };
+	const last = context.adopted[key];
+	const newest = !last || last.sequence < sequence;
+	const base = last && !newest ? last.item : item;
+	const effects: ItemAnswerEffect[] = [];
+	if (newest) effects.push({ type: "adopt", params: { routeId: key, item } });
+	if (own) effects.push({ type: "rebase", params: { item: base, own } });
+	effects.push({ type: "refreshItem", params: { routeId: key } }, lists);
+	return {
+		...(newest && {
+			adopted: { ...context.adopted, [key]: { sequence, item } },
+		}),
+		effects,
+	};
+}
+
+/** `deleted`, with the show read `routeId` added. */
+function forgotten(context: ItemWorkbenchContext, routeId: string): string[] {
+	return context.deleted.includes(routeId)
+		? context.deleted
+		: [...context.deleted, routeId];
+}
+
 /** Routes the page to the mode its URL names. */
 const toMode = [
 	{ guard: "listRoute", target: "list" },
@@ -197,6 +272,7 @@ export const itemWorkbenchMachine = setup({
 	actions: {
 		adopt: (_, _input: { routeId: string; item: InventoryOperatorItem }) => {},
 		forget: (_, _input: { routeId: string }) => {},
+		refreshItem: (_, _input: { routeId: string }) => {},
 		invalidateLists: (_, _input: { slug?: string }) => {},
 		rebase: (_, _input: { item: InventoryOperatorItem; own: DraftGroup }) => {},
 		resetCreate: () => {},
@@ -266,9 +342,15 @@ export const itemWorkbenchMachine = setup({
 		flashing: null,
 		createdHref: null,
 		deleteConfirmOpen: false,
+		submitted: 0,
+		adopted: {},
+		deleted: [],
 	}),
 	initial: "routing",
 	on: {
+		SUBMITTED: {
+			actions: assign({ submitted: ({ context }) => context.submitted + 1 }),
+		},
 		ROUTED: [
 			{ guard: "routeChanged", target: ".routing", actions: "enterRoute" },
 			{ guard: "deepLinkChanged", target: ".routing", actions: "keepRoute" },
@@ -278,8 +360,9 @@ export const itemWorkbenchMachine = setup({
 		// mode claimed it): the cache still adopts what Phoenix answered for
 		// that item, and archive/restore/delete still say how it went, but no
 		// draft, flash or navigation reaches the current route.
+		// A show read the page saw deleted is never written again.
 		SETTLED: {
-			actions: enqueueActions(({ event, enqueue }) => {
+			actions: enqueueActions(({ context, event, enqueue }) => {
 				const outcome = ITEM_COMMANDS[event.command];
 				const { result, routeId } = event;
 				if (!result.ok) {
@@ -289,7 +372,10 @@ export const itemWorkbenchMachine = setup({
 				}
 				const item = result.data;
 				if (outcome.kind === "delete") {
-					if (routeId) enqueue({ type: "forget", params: { routeId } });
+					if (routeId) {
+						enqueue({ type: "forget", params: { routeId } });
+						enqueue.assign({ deleted: forgotten(context, routeId) });
+					}
 					enqueue({ type: "invalidateLists", params: {} });
 					return;
 				}
@@ -299,8 +385,13 @@ export const itemWorkbenchMachine = setup({
 						params: { message: outcome.success },
 					});
 				const key = outcome.kind === "create" ? item.slug : routeId;
-				if (key) enqueue({ type: "adopt", params: { routeId: key, item } });
-				enqueue({ type: "invalidateLists", params: { slug: item.slug } });
+				if (!key) {
+					enqueue({ type: "invalidateLists", params: { slug: item.slug } });
+					return;
+				}
+				const { adopted, effects } = itemAnswer(context, event, key);
+				if (adopted) enqueue.assign({ adopted });
+				for (const effect of effects) enqueue(effect);
 			}),
 		},
 	},
@@ -361,17 +452,15 @@ export const itemWorkbenchMachine = setup({
 								createdHref: ({ context, event }) =>
 									itemsHref(context.route.search, answered(event).slug),
 							}),
-							{
-								type: "adopt",
-								params: ({ event }) => ({
-									routeId: answered(event).slug,
-									item: answered(event),
-								}),
-							},
-							{
-								type: "invalidateLists",
-								params: ({ event }) => ({ slug: answered(event).slug }),
-							},
+							enqueueActions(({ context, event, enqueue }) => {
+								const { adopted, effects } = itemAnswer(
+									context,
+									event,
+									answered(event).slug,
+								);
+								if (adopted) enqueue.assign({ adopted });
+								for (const effect of effects) enqueue(effect);
+							}),
 						],
 					},
 					// A refusal stays inline in the form, which keeps its draft.
@@ -409,24 +498,16 @@ export const itemWorkbenchMachine = setup({
 						target: ".flashing",
 						actions: [
 							assign({ flashing: ({ event }) => editedForm(event) }),
-							{
-								type: "adopt",
-								params: ({ event }) => ({
-									routeId: routeOf(event),
-									item: answered(event),
-								}),
-							},
-							{
-								type: "rebase",
-								params: ({ event }) => ({
-									item: answered(event),
-									own: editedForm(event),
-								}),
-							},
-							{
-								type: "invalidateLists",
-								params: ({ event }) => ({ slug: answered(event).slug }),
-							},
+							enqueueActions(({ context, event, enqueue }) => {
+								const { adopted, effects } = itemAnswer(
+									context,
+									event,
+									routeOf(event),
+									editedForm(event),
+								);
+								if (adopted) enqueue.assign({ adopted });
+								for (const effect of effects) enqueue(effect);
+							}),
 						],
 					},
 					{
@@ -442,31 +523,27 @@ export const itemWorkbenchMachine = setup({
 									};
 								},
 							},
-							{
-								type: "adopt",
-								params: ({ event }) => ({
-									routeId: routeOf(event),
-									item: answered(event),
-								}),
-							},
-							{
-								type: "rebase",
-								params: ({ event }) => ({
-									item: answered(event),
-									own: "archive" as const,
-								}),
-							},
-							{
-								type: "invalidateLists",
-								params: ({ event }) => ({ slug: answered(event).slug }),
-							},
+							enqueueActions(({ context, event, enqueue }) => {
+								const { adopted, effects } = itemAnswer(
+									context,
+									event,
+									routeOf(event),
+									"archive",
+								);
+								if (adopted) enqueue.assign({ adopted });
+								for (const effect of effects) enqueue(effect);
+							}),
 						],
 					},
 					{
 						guard: { type: "fresh", params: { kind: "delete", ok: true } },
 						target: ".deleted",
 						actions: [
-							assign({ deleteConfirmOpen: false }),
+							assign({
+								deleteConfirmOpen: false,
+								deleted: ({ context, event }) =>
+									forgotten(context, routeOf(event)),
+							}),
 							{
 								type: "forget",
 								params: ({ event }) => ({ routeId: routeOf(event) }),

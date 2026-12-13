@@ -68,7 +68,11 @@ export interface InvitationAcceptanceApi {
 export interface AcceptanceCookieStore {
 	readProof(): AcceptanceProof | undefined;
 	storeProof(proof: AcceptanceProof): void;
-	clearProof(): void;
+	/**
+	 * Forget `proof` only if it is still the held proof (compare-and-clear),
+	 * so a request never clears a proof it did not read.
+	 */
+	clearProof(proof: AcceptanceProof): void;
 	storeSignInPrefill(invitationEmail: string): void;
 }
 

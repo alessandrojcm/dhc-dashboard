@@ -182,7 +182,6 @@ const statusText = $derived.by(() => {
 			placeholder={isSelected && !shownPreview
 				? "Google Maps place selected"
 				: "Venue name or address"}
-			maxlength={500}
 			class="h-11 pl-9 pr-11"
 			value={search.query}
 			oninput={(event) => onInput(event.currentTarget.value)}

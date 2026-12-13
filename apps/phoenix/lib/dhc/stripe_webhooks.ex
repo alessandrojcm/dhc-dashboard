@@ -24,12 +24,24 @@ defmodule Dhc.StripeWebhooks do
       or PaymentIntent event without one is a no-op.
     * `:workshop_refund` — `Dhc.Workshops.apply_stripe_refund_event/1` applies
       a Stripe Refund object to the Workshop Refund it belongs to.
+    * `{:workshop_payment, :payment_intent_succeeded}` /
+      `{:workshop_payment, :checkout_session_completed}` —
+      `Dhc.Workshops.apply_stripe_payment_event/2` concludes a member
+      (PaymentIntent) or external (Checkout Session) Workshop payment through
+      the same conclusion as the browser's completion, so a registration does
+      not depend on the payer's browser coming back. Whichever of the browser
+      and the event comes second answers from the concluded attempt. An object
+      that is not a Workshop registration payment (Membership, Invitation
+      Acceptance, a Beginners' Intake session) is acknowledged without effect.
+      `payment_intent.succeeded` runs it before the Membership targets, so a
+      Membership sync failure cannot hold a registration back past the retry.
     * `{:beginners_intake, :complete_payment}` /
       `{:beginners_intake, :release_payment}` — the Beginners' Workshop
       boundary (`Dhc.BeginnersWorkshops.execute(:stripe, …)`, ALE-381)
       completes or releases the Seat Hold whose Checkout Session the event
       carries. A session that is not an Intake payment (a Workshop guest
-      checkout) is acknowledged without effect.
+      checkout) is acknowledged without effect; `checkout.session.completed`
+      runs the Workshop target after it.
     * `{:beginners_intake, :apply_refund_event}` — the Beginners' Workshop
       boundary applies a Stripe Refund object to the Intake refund it belongs
       to (ALE-382). `refund.*` events run the Workshops target first, then
@@ -52,6 +64,8 @@ defmodule Dhc.StripeWebhooks do
   @membership_required {:stripe_sync, :customer_required}
   @membership_optional {:stripe_sync, :customer_optional}
   @workshop_refund :workshop_refund
+  @workshop_member_payment {:workshop_payment, :payment_intent_succeeded}
+  @workshop_external_payment {:workshop_payment, :checkout_session_completed}
   @intake_complete {:beginners_intake, :complete_payment}
   @intake_release {:beginners_intake, :release_payment}
   @intake_refund {:beginners_intake, :apply_refund_event}
@@ -84,13 +98,13 @@ defmodule Dhc.StripeWebhooks do
        invoice.marked_uncollectible
        invoice.payment_succeeded
      ), [@acceptance, @membership_optional]},
+    {~w(payment_intent.succeeded), [@workshop_member_payment, @acceptance, @membership_optional]},
     {~w(
-       payment_intent.succeeded
        payment_intent.payment_failed
        payment_intent.canceled
      ), [@acceptance, @membership_optional]},
     {~w(refund.created refund.updated refund.failed), [@workshop_refund, @intake_refund]},
-    {~w(checkout.session.completed), [@intake_complete]},
+    {~w(checkout.session.completed), [@intake_complete, @workshop_external_payment]},
     {~w(checkout.session.expired), [@intake_release]}
   ]
 
@@ -100,6 +114,7 @@ defmodule Dhc.StripeWebhooks do
   @type target ::
           :acceptance
           | :workshop_refund
+          | {:workshop_payment, :payment_intent_succeeded | :checkout_session_completed}
           | {:beginners_intake, :complete_payment | :release_payment | :apply_refund_event}
           | {:stripe_sync, :customer_required | :customer_optional}
 
@@ -182,6 +197,9 @@ defmodule Dhc.StripeWebhooks do
 
   defp run_target(@workshop_refund, _event_type, object),
     do: Dhc.Workshops.apply_stripe_refund_event(object)
+
+  defp run_target({:workshop_payment, kind}, _event_type, object),
+    do: Dhc.Workshops.apply_stripe_payment_event(kind, object)
 
   defp run_target({:beginners_intake, command}, _event_type, object) do
     case Dhc.BeginnersWorkshops.execute(:stripe, {command, object}) do

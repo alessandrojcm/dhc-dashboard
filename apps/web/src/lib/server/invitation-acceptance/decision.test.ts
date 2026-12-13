@@ -7,16 +7,16 @@ const effectTypes = (outcome: InvitationRouteOutcome) =>
 	outcome.effects.map((effect) => effect.type);
 
 describe("decideInvitationRoute", () => {
-	it("restarts verification and clears the proof when the browser holds no proof", () => {
-		const outcome = decideInvitationRoute({ hasAcceptanceProof: false });
+	it("restarts verification and clears nothing when the browser holds no proof", () => {
+		const outcome = decideInvitationRoute({ proof: undefined });
 
 		expect(outcome.type).toBe("RESTART_VERIFICATION");
-		expect(effectTypes(outcome)).toEqual(["clearAcceptanceProof"]);
+		expect(outcome.effects).toEqual([]);
 	});
 
 	it("never consults a Phoenix result without proof", () => {
 		const outcome = decideInvitationRoute({
-			hasAcceptanceProof: false,
+			proof: undefined,
 			result: view("accepted", { invitationEmail: "a@example.com" }),
 		});
 
@@ -25,7 +25,7 @@ describe("decideInvitationRoute", () => {
 
 	it("redirects to success and establishes the sign-in handoff exactly once for accepted", () => {
 		const outcome = decideInvitationRoute({
-			hasAcceptanceProof: true,
+			proof: "proof",
 			result: view("accepted", { invitationEmail: "invitee@example.com" }),
 		});
 
@@ -38,7 +38,7 @@ describe("decideInvitationRoute", () => {
 				type: "establishSignInHandoff",
 				invitationEmail: "invitee@example.com",
 			},
-			{ type: "clearAcceptanceProof" },
+			{ type: "clearAcceptanceProof", proof: "proof" },
 		]);
 	});
 
@@ -49,14 +49,34 @@ describe("decideInvitationRoute", () => {
 			"a 409 without a state body",
 			{ kind: "rejected", httpStatus: 409 } satisfies AcceptanceApiResult,
 		],
-	])("restarts verification and clears the proof on %s", (_label, result) => {
+	])(
+		"restarts verification on %s and leaves the cookie alone",
+		(_label, result) => {
+			// A delete would erase whatever the jar holds when the response
+			// lands, including a newer proof another request just stored.
+			const outcome = decideInvitationRoute({
+				proof: "proof",
+				result,
+			});
+
+			expect(outcome).toEqual({ type: "RESTART_VERIFICATION", effects: [] });
+		},
+	);
+
+	it("clears the proof it read only once the flow is accepted", () => {
 		const outcome = decideInvitationRoute({
-			hasAcceptanceProof: true,
-			result,
+			proof: "proof",
+			result: view("accepted"),
 		});
 
-		expect(outcome.type).toBe("RESTART_VERIFICATION");
-		expect(effectTypes(outcome)).toEqual(["clearAcceptanceProof"]);
+		expect(effectTypes(outcome)).toEqual([
+			"establishSignInHandoff",
+			"clearAcceptanceProof",
+		]);
+		expect(outcome.effects).toContainEqual({
+			type: "clearAcceptanceProof",
+			proof: "proof",
+		});
 	});
 
 	it.each([
@@ -70,7 +90,7 @@ describe("decideInvitationRoute", () => {
 		"paymentTerminal",
 	] as const)("shows %s without touching cookies", (state) => {
 		const outcome = decideInvitationRoute({
-			hasAcceptanceProof: true,
+			proof: "proof",
 			result: view(state, { retryAllowed: true }),
 		});
 
@@ -83,7 +103,7 @@ describe("decideInvitationRoute", () => {
 
 	it("keeps the proof when Phoenix is unavailable", () => {
 		const outcome = decideInvitationRoute({
-			hasAcceptanceProof: true,
+			proof: "proof",
 			result: { kind: "unavailable", reason: "timeout" },
 		});
 
@@ -97,7 +117,7 @@ describe("decideInvitationRoute", () => {
 
 	it("keeps the proof on a 5xx and reports it as unavailable", () => {
 		const outcome = decideInvitationRoute({
-			hasAcceptanceProof: true,
+			proof: "proof",
 			result: {
 				kind: "rejected",
 				httpStatus: 503,
@@ -115,7 +135,7 @@ describe("decideInvitationRoute", () => {
 
 	it("reports other rejections explicitly without clearing the proof", () => {
 		const outcome = decideInvitationRoute({
-			hasAcceptanceProof: true,
+			proof: "proof",
 			result: { kind: "rejected", httpStatus: 422, detail: "malformed" },
 		});
 
@@ -129,7 +149,7 @@ describe("decideInvitationRoute", () => {
 
 	it("maps an unparseable success to a 502 rejection without clearing the proof", () => {
 		const outcome = decideInvitationRoute({
-			hasAcceptanceProof: true,
+			proof: "proof",
 			result: { kind: "unexpected_response", httpStatus: 200 },
 		});
 
@@ -143,7 +163,7 @@ describe("decideInvitationRoute", () => {
 
 	it("is a pure function: two identical decisions are independent", () => {
 		const input = {
-			hasAcceptanceProof: true,
+			proof: "proof",
 			result: view("accepted", { invitationEmail: "x@example.com" }),
 		};
 

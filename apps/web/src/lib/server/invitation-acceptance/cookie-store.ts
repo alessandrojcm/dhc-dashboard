@@ -34,7 +34,10 @@ export function sveltekitAcceptanceCookies(
 				secure: !dev,
 			});
 		},
-		clearProof() {
+		clearProof(proof: AcceptanceProof) {
+			// `get` sees this request's own writes, so a proof stored earlier
+			// in the request survives a clear aimed at the one it replaced.
+			if (cookies.get(acceptanceProofCookie) !== proof) return;
 			cookies.delete(acceptanceProofCookie, { path: "/" });
 		},
 		storeSignInPrefill(invitationEmail: string) {

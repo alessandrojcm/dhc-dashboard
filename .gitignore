@@ -69,3 +69,6 @@ erl_crash.dump
 
 # Local scratch / accidental screenshot dumps
 .tmp/
+
+# tear property/model test failure records
+.tear-failures/

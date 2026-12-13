@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createActor, fromPromise, waitFor } from "xstate";
 import {
+	checkoutPresentationOf,
 	workshopCheckoutMachine,
 	workshopCheckoutMachineStates,
 	workshopCheckoutPresentation,
@@ -276,6 +277,50 @@ describe("workshopCheckoutMachine", () => {
 		await waitFor(actor, (snapshot) => snapshot.matches("succeeded"));
 		expect(completeRegistration).toHaveBeenCalledTimes(1);
 		expect(notifyCancel).not.toHaveBeenCalled();
+	});
+
+	it("does not cancel after Stripe took the payment and completion failed", async () => {
+		let attempts = 0;
+		const { actor, completeRegistration, notifyCancel, notifySuccess } =
+			harness({
+				completeRegistration: async () => {
+					attempts += 1;
+					if (attempts === 1) throw new Error("Registration failed");
+				},
+			});
+		actor.start();
+		await waitFor(actor, (snapshot) => snapshot.matches("ready"));
+		actor.send({ type: "CONFIRM" });
+		await waitFor(actor, (snapshot) => snapshot.matches("failed"));
+
+		const { context } = actor.getSnapshot();
+		expect(context.failure?.stage).toBe("completingRegistration");
+		expect(actor.getSnapshot().can({ type: "CANCEL" })).toBe(false);
+		actor.send({ type: "CANCEL" });
+		expect(state(actor)).toBe("failed");
+		expect(notifyCancel).not.toHaveBeenCalled();
+		expect(checkoutPresentationOf("failed", context.failure)).toMatchObject({
+			showRetry: true,
+			showCancel: false,
+			dismissible: false,
+		});
+
+		actor.send({ type: "RETRY" });
+		await waitFor(actor, (snapshot) => snapshot.matches("succeeded"));
+		expect(completeRegistration).toHaveBeenCalledTimes(2);
+		expect(notifySuccess).toHaveBeenCalledTimes(1);
+	});
+
+	it("still offers cancel when a failure happened before Stripe took the payment", () => {
+		expect(
+			checkoutPresentationOf("failed", {
+				message: "Your card was declined.",
+				stage: "confirmingPayment",
+			}),
+		).toMatchObject({ showCancel: true, dismissible: true });
+		expect(
+			checkoutPresentationOf("confirmingPayment", undefined),
+		).toMatchObject({ dismissible: false });
 	});
 
 	it("stopping the actor discards in-flight payment work", async () => {

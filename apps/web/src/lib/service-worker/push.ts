@@ -62,15 +62,26 @@ export function parsePushPayload(text: string | null): PushDisplay {
 // Only a path is honoured: `//host`, `scheme://host`, and a backslash
 // (WHATWG treats `\` as `/`, so `/\evil.example` becomes `//evil.example`)
 // are rejected so a payload can never make the worker open another origin.
+// So is any ASCII control character: WHATWG strips tab, LF and CR before
+// parsing, so `/\t/evil.example` would read as `//evil.example`.
 export function sameOriginPath(value: string): string {
 	if (
 		!value.startsWith("/") ||
 		value.startsWith("//") ||
-		value.includes("\\")
+		value.includes("\\") ||
+		hasControlCharacter(value)
 	) {
 		return DEFAULT_URL;
 	}
 	return value;
+}
+
+function hasControlCharacter(value: string): boolean {
+	for (let index = 0; index < value.length; index += 1) {
+		const code = value.charCodeAt(index);
+		if (code <= 0x1f || code === 0x7f) return true;
+	}
+	return false;
 }
 
 export type FocusableClient = {
@@ -88,14 +99,26 @@ export function resolveClickTarget<C extends FocusableClient>(
 	origin: string,
 	path: string,
 ): ClickTarget<C> {
-	const resolved = new URL(path, origin);
+	// Never throws: a path that does not parse, or lands elsewhere, opens the
+	// dashboard rather than leaving the click with nothing to open.
+	const resolved = parseUrl(path, origin);
 	const url =
-		resolved.origin === origin
+		resolved?.origin === origin
 			? resolved.toString()
 			: new URL(DEFAULT_URL, origin).toString();
 	const open = clients.find(
-		(client) => client.url.startsWith(origin) && Boolean(client.focus),
+		(client) =>
+			parseUrl(client.url)?.origin === origin && Boolean(client.focus),
 	);
 	if (open) return { action: "focus", client: open, url };
 	return { action: "open", url };
+}
+
+// `URL.parse` is too recent for every service worker this must run in.
+function parseUrl(value: string, base?: string): URL | null {
+	try {
+		return new URL(value, base);
+	} catch {
+		return null;
+	}
 }

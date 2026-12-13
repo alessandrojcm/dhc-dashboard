@@ -107,7 +107,8 @@ export function recordingCookieStore(
 			proof = next;
 			effects.push({ type: "storeProof", proof: next });
 		},
-		clearProof() {
+		clearProof(expected) {
+			if (proof !== expected) return;
 			proof = undefined;
 			effects.push({ type: "clearProof" });
 		},

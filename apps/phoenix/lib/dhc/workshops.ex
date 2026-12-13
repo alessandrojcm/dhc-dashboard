@@ -68,6 +68,8 @@ defmodule Dhc.Workshops do
 
   import Ecto.Query
 
+  require Logger
+
   alias Dhc.Auth
   alias Dhc.Auth.{Capabilities, Principal}
   alias Dhc.Destinations
@@ -805,6 +807,43 @@ defmodule Dhc.Workshops do
   def apply_stripe_refund_event(object) when is_map(object) do
     with {:ok, _outcome} <- PaymentCommands.execute(:system, {:apply_refund_update, object}) do
       :ok
+    end
+  end
+
+  @doc """
+  Concludes a Workshop payment from a Stripe event, so a registration never
+  depends on the browser coming back.
+
+  `:payment_intent_succeeded` concludes a member payment and
+  `:checkout_session_completed` an external one, each through the same
+  conclusion as the browser's completion. Objects that are not a Workshop
+  registration payment are acknowledged, as is every outcome retrying cannot
+  change; only Stripe or database failures are errors (the event retries).
+  """
+  @spec apply_stripe_payment_event(:payment_intent_succeeded | :checkout_session_completed, map()) ::
+          :ok | {:error, term()}
+  def apply_stripe_payment_event(kind, object) when is_map(object) do
+    command =
+      case kind do
+        :payment_intent_succeeded -> {:apply_payment_intent_succeeded, object}
+        :checkout_session_completed -> {:apply_checkout_session_completed, object}
+      end
+
+    case PaymentCommands.execute(:system, command) do
+      {:ok, {:rejected, reason}} ->
+        Logger.warning("[workshops] Stripe payment event concluded without a Registration",
+          kind: kind,
+          object_id: Map.get(object, "id"),
+          reason: inspect(reason)
+        )
+
+        :ok
+
+      {:ok, _outcome} ->
+        :ok
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 

@@ -9,6 +9,23 @@ defmodule Dhc.Workshops.PaymentCommands do
   it through `Dhc.Workshops.apply_stripe_refund_event/1`. Workshop CRUD,
   publish, interest, attendance and read models stay in `Dhc.Workshops`.
 
+  ## Concluding a payment: browser or Stripe, whichever comes first
+
+  A paid Workshop registration does not depend on the browser coming back.
+  The member's completion (`complete_member_payment`) and Stripe's
+  `payment_intent.succeeded` (`apply_payment_intent_succeeded`) run the one
+  member conclusion; the payer's return (`complete_external_payment`) and
+  Stripe's `checkout.session.completed` (`apply_checkout_session_completed`)
+  run the one external conclusion. Both Stripe commands reach this module
+  through `Dhc.Workshops.apply_stripe_payment_event/2`, acknowledge objects
+  whose metadata is not a Workshop registration of their kind, and retrieve
+  the object from Stripe rather than trusting the event payload. Whichever
+  caller comes second — in any order, concurrently, or as a Stripe retry —
+  waits on the Workshop lock, finds the attempt concluded and answers with
+  the same Registration (or `:compensation_pending`) without writing. The
+  only side effect of a conclusion, the Calendar place, is written in the
+  new-Registration branch, so it happens once whichever caller wins.
+
   ## The protocol
 
   Every command body runs as
@@ -117,6 +134,8 @@ defmodule Dhc.Workshops.PaymentCommands do
              (Workshop.t() -> {:ok, Workshop.t()} | {:error, term()}), :refund_owed | :keep}
           | {:submit_refund, refund_id :: binary()}
           | {:apply_refund_update, stripe_refund :: map()}
+          | {:apply_payment_intent_succeeded, stripe_payment_intent :: map()}
+          | {:apply_checkout_session_completed, stripe_checkout_session :: map()}
           | {:materialize_calendar_launch, workshop_id :: binary(), (-> DateTime.t())}
           | :reconcile_refunds
           | {:reconcile_refunds, limit :: pos_integer()}
@@ -124,7 +143,19 @@ defmodule Dhc.Workshops.PaymentCommands do
   @member_commands ~w(start_member_payment complete_member_payment cancel_member_registration)a
   @external_commands ~w(start_external_payment complete_external_payment)a
   @coordinator_commands ~w(request_refund cancel_workshop)a
-  @system_commands ~w(submit_refund apply_refund_update materialize_calendar_launch reconcile_refunds)a
+  @system_commands ~w(
+    submit_refund apply_refund_update apply_payment_intent_succeeded
+    apply_checkout_session_completed materialize_calendar_launch reconcile_refunds
+  )a
+
+  # Conclusion failures a Stripe event acknowledges instead of retrying: the
+  # same answer would come back on every attempt (a Workshop that no longer
+  # exists, a payment Stripe has not completed, a PaymentIntent or session
+  # that disagrees with its Payment Attempt, Checkout without the payer's
+  # details). Provider and database failures still retry the event.
+  @settled_event_reasons ~w(
+    not_found payment_not_completed payment_metadata_mismatch customer_details_missing
+  )a
 
   @workshop_registration_metadata_type "workshop_registration"
   @member_actor_type "member"
@@ -323,48 +354,48 @@ defmodule Dhc.Workshops.PaymentCommands do
   # ── Concluding a payment ────────────────────────────────────────
 
   defp run({:member, user_id}, {:complete_member_payment, workshop_id, payment_intent_id}) do
-    with {:ok, payment_intent} <- retrieve_payment_intent(payment_intent_id),
-         :ok <- validate_member_payment_intent(payment_intent, workshop_id, user_id) do
-      transact(fn ->
-        with_locked(
-          %{
-            workshop: required(from(w in Workshop, where: w.id == ^workshop_id)),
-            attempt: {:all, member_attempt_candidates(workshop_id, user_id, payment_intent_id)}
-          },
-          &conclude_member_payment(&1, user_id, payment_intent)
-        )
-      end)
-      |> conclusion_result()
-    end
+    workshop_id
+    |> conclude_member(user_id, payment_intent_id)
+    |> conclusion_result()
   end
 
   defp run(:external, {:complete_external_payment, workshop_id, checkout_session_id}) do
-    with {:ok, session} <- retrieve_checkout_session(checkout_session_id),
-         :ok <- validate_external_checkout_session(session, workshop_id),
-         {:ok, customer} <- external_checkout_customer(session),
-         {:ok, attempt_id} <- metadata_attempt_id(session),
-         {:ok, {:paid, attempt}} <-
-           transact(fn ->
-             with_locked(
-               %{
-                 workshop: required(from(w in Workshop, where: w.id == ^workshop_id)),
-                 attempt: from(pa in PaymentAttempt, where: pa.id == ^attempt_id)
-               },
-               &record_external_payment(&1, session, customer.email)
-             )
-           end)
-           |> rejected_as_error(),
-         :ok <- set_receipt_email(session, customer.email) do
-      transact(fn ->
-        with_locked(
-          %{
-            workshop: required(from(w in Workshop, where: w.id == ^workshop_id)),
-            attempt: required(from(pa in PaymentAttempt, where: pa.id == ^attempt.id))
-          },
-          &conclude_external_payment(&1, session, customer)
-        )
-      end)
-      |> conclusion_result()
+    workshop_id
+    |> conclude_external(checkout_session_id)
+    |> conclusion_result()
+  end
+
+  # Stripe's `payment_intent.succeeded` concludes a member payment the
+  # browser never completed (tab closed, network lost), through the same
+  # conclusion as `complete_member_payment`: the event only names the
+  # PaymentIntent, which is retrieved from Stripe and validated exactly as the
+  # browser's is. A PaymentIntent that is not a member Workshop registration
+  # (Membership, Invitation Acceptance, ...) is acknowledged untouched.
+  defp run(:system, {:apply_payment_intent_succeeded, payment_intent}) do
+    case workshop_payment_owner(payment_intent, @member_actor_type, "user_id") do
+      {:ok, payment_intent_id, workshop_id, user_id} ->
+        workshop_id
+        |> conclude_member(user_id, payment_intent_id)
+        |> event_outcome()
+
+      :not_ours ->
+        {:ok, :not_ours}
+    end
+  end
+
+  # Stripe's `checkout.session.completed` concludes an external payment
+  # whose payer never came back to the return URL, through the same
+  # conclusion as `complete_external_payment`. Any other session (a
+  # Beginners' Intake payment, ...) is acknowledged untouched.
+  defp run(:system, {:apply_checkout_session_completed, session}) do
+    case workshop_payment_owner(session, @external_actor_type, "payment_attempt_id") do
+      {:ok, checkout_session_id, workshop_id, _attempt_id} ->
+        workshop_id
+        |> conclude_external(checkout_session_id)
+        |> event_outcome()
+
+      :not_ours ->
+        {:ok, :not_ours}
     end
   end
 
@@ -495,6 +526,95 @@ defmodule Dhc.Workshops.PaymentCommands do
   end
 
   defp run(_actor, _command), do: {:error, :unknown_command}
+
+  # ── Concluding a payment (browser return or Stripe event) ───────
+
+  # The one member conclusion. The browser's completion and Stripe's
+  # `payment_intent.succeeded` both run it, in either order or at once: the
+  # Workshop lock serializes them, and whichever comes second finds the
+  # attempt concluded (`concluded/2`) and answers with the same Registration
+  # or compensation, writing nothing.
+  defp conclude_member(workshop_id, user_id, payment_intent_id) do
+    with {:ok, payment_intent} <- retrieve_payment_intent(payment_intent_id),
+         :ok <- validate_member_payment_intent(payment_intent, workshop_id, user_id) do
+      transact(fn ->
+        with_locked(
+          %{
+            workshop: required(from(w in Workshop, where: w.id == ^workshop_id)),
+            attempt: {:all, member_attempt_candidates(workshop_id, user_id, payment_intent_id)}
+          },
+          &conclude_member_payment(&1, user_id, payment_intent)
+        )
+      end)
+    end
+  end
+
+  # The one external conclusion, shared by the payer's return and Stripe's
+  # `checkout.session.completed` in the same way.
+  defp conclude_external(workshop_id, checkout_session_id) do
+    with {:ok, session} <- retrieve_checkout_session(checkout_session_id),
+         :ok <- validate_external_checkout_session(session, workshop_id),
+         {:ok, customer} <- external_checkout_customer(session),
+         {:ok, attempt_id} <- metadata_attempt_id(session),
+         {:ok, {:paid, attempt}} <-
+           transact(fn ->
+             with_locked(
+               %{
+                 workshop: required(from(w in Workshop, where: w.id == ^workshop_id)),
+                 attempt: from(pa in PaymentAttempt, where: pa.id == ^attempt_id)
+               },
+               &record_external_payment(&1, session, customer.email)
+             )
+           end)
+           |> rejected_as_error(),
+         :ok <- set_receipt_email(session, customer.email) do
+      transact(fn ->
+        with_locked(
+          %{
+            workshop: required(from(w in Workshop, where: w.id == ^workshop_id)),
+            attempt: required(from(pa in PaymentAttempt, where: pa.id == ^attempt.id))
+          },
+          &conclude_external_payment(&1, session, customer)
+        )
+      end)
+    end
+  end
+
+  # Whether a Stripe event object is a Workshop registration payment of
+  # `actor_type`, judged from the metadata this module wrote when it created
+  # it. The conclusion re-reads the object from Stripe and validates it again;
+  # this only keeps foreign objects away from Stripe and the database.
+  defp workshop_payment_owner(%{"id" => id} = object, actor_type, owner_key)
+       when is_binary(id) and id != "" do
+    with %{
+           "type" => @workshop_registration_metadata_type,
+           "actor_type" => ^actor_type,
+           "workshop_id" => workshop_id,
+           ^owner_key => owner_id
+         } <- Map.get(object, "metadata") || %{},
+         {:ok, workshop_id} <- cast_uuid(workshop_id),
+         {:ok, owner_id} <- cast_uuid(owner_id) do
+      {:ok, id, workshop_id, owner_id}
+    else
+      _foreign -> :not_ours
+    end
+  end
+
+  defp workshop_payment_owner(_object, _actor_type, _owner_key), do: :not_ours
+
+  defp cast_uuid(value) when is_binary(value), do: Ecto.UUID.cast(value)
+  defp cast_uuid(_value), do: :error
+
+  # A Stripe event acknowledges every concluded outcome and every failure that
+  # retrying cannot change; only provider and database failures retry it.
+  defp event_outcome({:ok, {:registered, _registration}}), do: {:ok, :registered}
+  defp event_outcome({:ok, :compensation_pending}), do: {:ok, :compensation_pending}
+  defp event_outcome({:ok, {:rejected, reason}}), do: {:ok, {:rejected, reason}}
+
+  defp event_outcome({:error, reason}) when reason in @settled_event_reasons,
+    do: {:ok, {:rejected, reason}}
+
+  defp event_outcome({:error, reason}), do: {:error, reason}
 
   defp materialize_calendar_launch_locked(%{workshop: nil}, _now), do: {:ok, :noop}
 
@@ -1567,7 +1687,6 @@ defmodule Dhc.Workshops.PaymentCommands do
       "invoice_creation[enabled]": "true",
       "payment_method_types[]": "card",
       "payment_method_types[]": "link",
-      "payment_method_types[]": "sepa_debit",
       "phone_number_collection[enabled]": "true",
       "line_items[0][quantity]": 1,
       "line_items[0][price_data][currency]": "eur",

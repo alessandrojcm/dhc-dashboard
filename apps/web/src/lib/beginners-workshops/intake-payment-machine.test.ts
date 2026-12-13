@@ -169,6 +169,34 @@ describe("the Intake page's payment orchestration (ALE-447)", () => {
 		});
 	});
 
+	it.each(["paid", "closed"] as const)(
+		"a %s view drops a start refusal, whether it came before or after",
+		async (state) => {
+			const concluded = page({ state, action: "none" });
+
+			const before = harness(page(), async () => ({
+				ok: false,
+				error: "Payment is unavailable right now.",
+			}));
+			before.actor.send({ type: "MOUNTED" });
+			await settle();
+			expect(before.view().refusal).toBe("Payment is unavailable right now.");
+			before.show(concluded);
+			expect(before.view()).toEqual({
+				footer: { kind: "refresh", inProgress: false },
+				refusal: null,
+			});
+
+			const start = deferred<IntakePaymentStart>();
+			const after = harness(page(), () => start.promise);
+			after.actor.send({ type: "MOUNTED" });
+			after.show(concluded);
+			start.reject(new Error("network"));
+			await settle();
+			expect(after.view().refusal).toBeNull();
+		},
+	);
+
 	it("once the view leaves payment the session is dropped, and a returning payment action is started by hand", async () => {
 		const { actor, startPayment, view, show } = harness(page());
 		actor.send({ type: "MOUNTED" });

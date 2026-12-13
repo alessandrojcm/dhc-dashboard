@@ -83,11 +83,13 @@ export async function determinePushStatus(input: {
 }): Promise<PushStatus> {
 	const config = await input.server.config();
 	if (!config) {
+		// Still ask the browser, so a subscribed device keeps "Turn off on this
+		// device" while Phoenix is unreachable.
 		return {
 			kind: "error",
 			message: "Couldn't check push notification settings.",
 			vapidPublicKey: null,
-			subscribed: false,
+			subscribed: await mayHoldSubscription(input.browser),
 		};
 	}
 
@@ -99,17 +101,39 @@ export async function determinePushStatus(input: {
 	if (!input.browser) return { kind: "unsupported" };
 
 	const vapidPublicKey = config.vapidPublicKey;
-	const existing = await input.browser.getSubscription().catch(() => null);
+	let existing: BrowserSubscription | null;
+	try {
+		existing = await input.browser.getSubscription();
+	} catch {
+		// A lookup failure is not proof the subscription is gone: pushes may
+		// still arrive, so keep "Turn off on this device" reachable.
+		return {
+			kind: "error",
+			message: "Couldn't check this device for push notifications.",
+			vapidPublicKey,
+			subscribed: true,
+		};
+	}
 	if (!existing) return { kind: "off", vapidPublicKey };
 
 	// A subscription created under a previous VAPID key can never be sent to
 	// again (the push service checks the key on every request). Drop it and
-	// report "off" so the member can opt in again under the current key.
+	// report "off" so the member can opt in again under the current key — but
+	// only once it is really gone: the browser refuses a subscription under
+	// the new key while the old one exists.
 	if (!subscribedWithKey(existing, vapidPublicKey)) {
-		await forgetPushSubscription({
+		const { browserGone } = await forgetPushSubscription({
 			browser: input.browser,
 			server: input.server,
 		});
+		if (!browserGone) {
+			return {
+				kind: "error",
+				message: "Couldn't replace this device's old push subscription.",
+				vapidPublicKey,
+				subscribed: true,
+			};
+		}
 		return { kind: "off", vapidPublicKey };
 	}
 
@@ -130,6 +154,19 @@ export async function determinePushStatus(input: {
 	}
 
 	return { kind: "on", vapidPublicKey };
+}
+
+// `true` unless the browser confirms it holds no subscription: a failed
+// lookup is not proof one is gone.
+async function mayHoldSubscription(
+	browser: PushBrowser | null,
+): Promise<boolean> {
+	if (!browser) return false;
+	try {
+		return (await browser.getSubscription()) !== null;
+	} catch {
+		return true;
+	}
 }
 
 // Browsers that report the key let us detect rotation; one that reports
@@ -179,12 +216,14 @@ export async function enablePush(input: {
 	if (!registered) {
 		// Without the server row nothing will ever be sent here; do not leave the
 		// browser believing it is subscribed.
-		await subscription.unsubscribe().catch(() => false);
+		// If the rollback fails the subscription is still here, so the member
+		// must keep "Turn off on this device".
+		const rolledBack = await subscription.unsubscribe().catch(() => false);
 		return {
 			kind: "error",
 			message: "Couldn't save this device for push notifications.",
 			vapidPublicKey: input.vapidPublicKey,
-			subscribed: false,
+			subscribed: !rolledBack,
 		};
 	}
 

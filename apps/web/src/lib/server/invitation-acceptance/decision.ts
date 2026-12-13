@@ -17,7 +17,12 @@ import type {
  */
 
 export type RouteEffect =
-	| { type: "clearAcceptanceProof" }
+	/**
+	 * Forget `proof`, the handle the request itself read — and only that one:
+	 * a newer proof stored meanwhile must survive (compare-and-clear).
+	 * Requested only once the flow is accepted; a dead handle is never cleared.
+	 */
+	| { type: "clearAcceptanceProof"; proof: string }
 	| { type: "storeProof"; proof: string }
 	| { type: "establishSignInHandoff"; invitationEmail: string | undefined };
 
@@ -43,12 +48,13 @@ export type InvitationRouteOutcome =
 	  };
 
 export type InvitationDecisionInput = {
-	hasAcceptanceProof: boolean;
+	/** The proof the request read, if the browser holds one. */
+	proof: string | undefined;
 	result?: AcceptanceApiResult;
 };
 
 type DecisionContext = {
-	hasAcceptanceProof: boolean;
+	proof: string | undefined;
 	result: AcceptanceApiResult | undefined;
 };
 
@@ -74,6 +80,10 @@ const handoffParamsSchema = v.object({
 	invitationEmail: v.optional(v.string()),
 });
 
+const clearParamsSchema = v.object({
+	proof: v.optional(v.string()),
+});
+
 export const invitationDecisionMachine = setup({
 	// SAFETY: XState's `setup({ types })` reads only the *types* of these
 	// placeholders; the empty objects are never used as values.
@@ -84,7 +94,7 @@ export const invitationDecisionMachine = setup({
 		output: {} as DecisionOutput,
 	},
 	guards: {
-		lacksProof: ({ context }) => !context.hasAcceptanceProof,
+		lacksProof: ({ context }) => context.proof === undefined,
 		accepted: ({ event }) => {
 			const result = resultOf(event);
 			return result.kind === "view" && result.view.state === "accepted";
@@ -110,7 +120,7 @@ export const invitationDecisionMachine = setup({
 	},
 	actions: {
 		// Effects are *requested* here and executed by `applyInvitationRouteOutcome`.
-		clearAcceptanceProof: () => {},
+		clearAcceptanceProof: (_, _params: { proof: string | undefined }) => {},
 		establishSignInHandoff: (
 			_,
 			_params: { invitationEmail: string | undefined },
@@ -119,7 +129,7 @@ export const invitationDecisionMachine = setup({
 }).createMachine({
 	id: "invitationRouteDecision",
 	context: ({ input }) => ({
-		hasAcceptanceProof: input.hasAcceptanceProof,
+		proof: input.proof,
 		result: input.result,
 	}),
 	initial: "evaluating",
@@ -177,7 +187,10 @@ export const invitationDecisionMachine = setup({
 						invitationEmail: viewOf(context.result).invitationEmail,
 					}),
 				},
-				{ type: "clearAcceptanceProof" },
+				{
+					type: "clearAcceptanceProof",
+					params: ({ context }) => ({ proof: context.proof }),
+				},
 			],
 			output: ({ context }) => ({
 				type: "REDIRECT_TO_SUCCESS" as const,
@@ -186,7 +199,11 @@ export const invitationDecisionMachine = setup({
 		},
 		restartVerification: {
 			type: "final",
-			entry: [{ type: "clearAcceptanceProof" }],
+			// A dead handle is left in the jar on purpose: the browser applies a
+			// delete to whatever the jar holds when the response lands, so a slow
+			// restart answer could erase a newer proof another request just
+			// stored. The dead value is overwritten by the next verification or
+			// expires with the cookie, and Phoenix answers it with this restart.
 			output: () => ({ type: "RESTART_VERIFICATION" as const }),
 		},
 		unavailable: {
@@ -249,7 +266,7 @@ export function decideInvitationRoute(
 ): InvitationRouteOutcome {
 	const [initial, initialActions] = initialTransition(
 		invitationDecisionMachine,
-		{ hasAcceptanceProof: input.hasAcceptanceProof },
+		{ proof: input.proof },
 	);
 
 	let snapshot = initial;
@@ -274,7 +291,13 @@ export function decideInvitationRoute(
 	const effects: RouteEffect[] = [];
 	for (const action of actions) {
 		if (action.type === "clearAcceptanceProof") {
-			effects.push({ type: "clearAcceptanceProof" });
+			const params = v.safeParse(clearParamsSchema, action.params);
+			if (params.success && params.output.proof !== undefined) {
+				effects.push({
+					type: "clearAcceptanceProof",
+					proof: params.output.proof,
+				});
+			}
 		} else if (action.type === "establishSignInHandoff") {
 			const params = v.safeParse(handoffParamsSchema, action.params);
 			effects.push({

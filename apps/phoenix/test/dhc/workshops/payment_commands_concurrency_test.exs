@@ -235,6 +235,60 @@ defmodule Dhc.Workshops.PaymentCommandsConcurrencyTest do
     end
   end
 
+  describe "browser completion vs Stripe event" do
+    test "a member completion and payment_intent.succeeded racing register once, and both succeed" do
+      committed([price_member: 1800.0], fn ctx ->
+        member_id = ctx.member.auth_user_id
+        pi = start_member_payment!(ctx.workshop, member_id)
+        event = StripeStub.member_payment_intent(pi, ctx.workshop.id, member_id)
+
+        results =
+          hold_lock_then(
+            "SELECT id FROM club_activities WHERE id = $1 FOR UPDATE",
+            [Ecto.UUID.dump!(ctx.workshop.id)],
+            [
+              fn -> Workshops.complete_member_registration(ctx.workshop.id, member_id, pi) end,
+              fn -> Workshops.apply_stripe_payment_event(:payment_intent_succeeded, event) end
+            ]
+          )
+
+        assert [{:ok, %Registration{id: registration_id}}, :ok] = results
+
+        assert [%Registration{id: ^registration_id}] =
+                 Repo.all(from(r in Registration, where: r.club_activity_id == ^ctx.workshop.id))
+
+        assert [%{status: "registered"}] =
+                 Repo.all(
+                   from(pa in PaymentAttempt, where: pa.club_activity_id == ^ctx.workshop.id)
+                 )
+      end)
+    end
+
+    test "an external completion and checkout.session.completed racing register once" do
+      committed([is_public: true, price_non_member: 2400.0], fn ctx ->
+        cs = start_external_payment!(ctx.workshop)
+        {:ok, session} = StripeStub.retrieve_checkout_session(cs)
+
+        results =
+          hold_lock_then(
+            "SELECT id FROM club_activities WHERE id = $1 FOR UPDATE",
+            [Ecto.UUID.dump!(ctx.workshop.id)],
+            [
+              fn ->
+                Workshops.apply_stripe_payment_event(:checkout_session_completed, session)
+              end,
+              fn -> Workshops.complete_external_registration(ctx.workshop.id, cs) end
+            ]
+          )
+
+        assert [:ok, {:ok, %Registration{id: registration_id}}] = results
+
+        assert [%Registration{id: ^registration_id}] =
+                 Repo.all(from(r in Registration, where: r.club_activity_id == ^ctx.workshop.id))
+      end)
+    end
+  end
+
   describe "cancel_workshop vs process_refund" do
     test "a requested Refund waits for the cancellation and finds the Registration refunded" do
       committed(fn ctx ->

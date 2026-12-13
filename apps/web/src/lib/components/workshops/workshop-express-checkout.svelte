@@ -20,6 +20,7 @@ import {
 import { apiErrorDetail } from "#lib/api-error.js";
 import WorkshopCheckoutView from "./workshop-checkout-view.svelte";
 import {
+	checkoutPresentationOf,
 	workshopCheckoutMachine,
 	type WorkshopCheckoutState,
 } from "./workshop-checkout-machine";
@@ -31,6 +32,12 @@ interface Props {
 	customerId?: string;
 	onSuccess?: () => void;
 	onCancel?: () => void;
+	/**
+	 * Called when whether the surrounding dialog may be dismissed changes. It
+	 * may not while a payment is being taken or after Stripe took it and
+	 * registration is still to be completed.
+	 */
+	onDismissibleChange?: (dismissible: boolean) => void;
 }
 
 let {
@@ -40,6 +47,7 @@ let {
 	customerId,
 	onSuccess,
 	onCancel,
+	onDismissibleChange,
 }: Props = $props();
 
 const stripeElementsOptions: StripeElementsOptionsClientSecret = {
@@ -200,6 +208,13 @@ onDestroy(teardownPaymentElement);
 // SAFETY: the machine is flat, so snapshot.value is always one of the states.
 const machineState = $derived($snapshot.value as WorkshopCheckoutState);
 const failure = $derived($snapshot.context.failure);
+const dismissible = $derived(
+	checkoutPresentationOf(machineState, failure).dismissible,
+);
+
+$effect(() => {
+	onDismissibleChange?.(dismissible);
+});
 </script>
 
 <WorkshopCheckoutView

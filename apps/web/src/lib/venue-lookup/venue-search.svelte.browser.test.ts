@@ -193,4 +193,42 @@ describe("VenueSearch", () => {
 		expect(suggest).not.toHaveBeenCalled();
 		expect(search.message).toMatch(/120 characters or fewer/);
 	});
+
+	it("a search answered after the input was emptied shows nothing and the next search starts a new session", async () => {
+		const late = deferred<LookupResult<VenueSuggestion[]>>();
+		const suggest = vi
+			.fn()
+			.mockReturnValueOnce(late.promise)
+			.mockResolvedValueOnce({ ok: true, data: suggestions("b") });
+		const { search } = setup({ suggest });
+
+		search.input("hall");
+		await vi.waitFor(() => expect(suggest).toHaveBeenCalledTimes(1));
+		search.input("");
+		late.resolve({ ok: true, data: suggestions("late") });
+		await new Promise((r) => setTimeout(r, 5));
+
+		expect(search.suggestions).toEqual([]);
+		expect(search.status).toBe("idle");
+
+		search.input("annex");
+		await vi.waitFor(() => expect(search.status).toBe("ready"));
+		expect(suggest).toHaveBeenLastCalledWith("annex", "token-2");
+	});
+
+	it("a search answered after the text grew too long keeps the length message", async () => {
+		const late = deferred<LookupResult<VenueSuggestion[]>>();
+		const suggest = vi.fn().mockReturnValueOnce(late.promise);
+		const { search } = setup({ suggest });
+
+		search.input("hall");
+		await vi.waitFor(() => expect(suggest).toHaveBeenCalledTimes(1));
+		search.input("x".repeat(121));
+		late.resolve({ ok: true, data: suggestions("late") });
+		await new Promise((r) => setTimeout(r, 5));
+
+		expect(search.suggestions).toEqual([]);
+		expect(search.status).toBe("failed");
+		expect(search.message).toMatch(/120 characters or fewer/);
+	});
 });

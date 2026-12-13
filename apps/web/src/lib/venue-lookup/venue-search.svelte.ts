@@ -77,11 +77,17 @@ export class VenueSearch {
 		const trimmed = text.trim();
 
 		if (!trimmed) {
+			// An emptied input ends the search interaction: no answer already
+			// asked for may land under it, and the next search starts anew.
+			this.#request++;
+			this.#sessionToken = undefined;
 			this.#reset("idle");
 			return;
 		}
 
 		if (trimmed.length > VENUE_SEARCH_MAX) {
+			// No answer already asked for may replace the length message.
+			this.#request++;
 			this.#reset("failed");
 			this.message = `Google suggestions need ${VENUE_SEARCH_MAX} characters or fewer; what you type is saved as written.`;
 			return;

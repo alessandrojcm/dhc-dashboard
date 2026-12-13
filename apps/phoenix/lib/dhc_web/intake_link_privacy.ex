@@ -20,7 +20,11 @@ defmodule DhcWeb.IntakeLinkPrivacy do
   sends Sentry none of that body.
   """
 
-  @segment ~r{(beginners/intake/)[^/?#\s"']+}
+  # A path may also arrive percent-encoded (`?next=%2Fbeginners%2Fintake%2F…`),
+  # with either case of hex digit; the token (URL-safe base64) never holds `%`
+  # or `&`, so it stops at the next encoded separator or query parameter too. The pattern matches the frontend twin
+  # (`apps/web/src/lib/intake-link-redaction.ts`).
+  @segment ~r{(beginners(?:/|%2[fF])intake(?:/|%2[fF]))[^/?#%&\s"'\\]+}
   @redacted "[REDACTED]"
 
   @doc "Replaces every Intake link token in `text`."

@@ -7,7 +7,10 @@ export type CookieWriter = Pick<Cookies, "set">;
 type CookieOptions = NonNullable<Parameters<Cookies["set"]>[2]>;
 
 const cookieNamePattern = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-const cookieValuePattern = /^[\u0021-\u003A\u003C-\u007E]*$/;
+// RFC 6265 `cookie-value`: cookie-octets, optionally wrapped in DQUOTEs. No
+// comma, quote, semicolon, backslash, whitespace or control character.
+const cookieValuePattern =
+	/^(?:[\u0021\u0023-\u002B\u002D-\u003A\u003C-\u005B\u005D-\u007E]*|"[\u0021\u0023-\u002B\u002D-\u003A\u003C-\u005B\u005D-\u007E]*")$/;
 const cookiePathPattern = /^[\u0020-\u003A\u003D-\u007E]+$/;
 const cookieDomainPattern = /^\.?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/;
 
@@ -56,9 +59,16 @@ export function forwardTrustedResponseCookie(
 }
 
 function setCookieHeaders(headers: Headers): string[] {
+	// getSetCookie() has already separated the headers, so each one is a single
+	// cookie: splitting it again would turn a comma inside a value
+	// (`flash=a,admin=1`) into a second cookie. An entry that still reads as
+	// several folded cookies is refused rather than parsed as one, which would
+	// give the first cookie the last one's attributes.
 	const values = headers.getSetCookie();
 	if (values.length > 0) {
-		return values.flatMap(splitCombinedSetCookieHeader);
+		return values.filter(
+			(value) => splitCombinedSetCookieHeader(value).length === 1,
+		);
 	}
 
 	const combined = headers.get("set-cookie");

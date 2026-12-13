@@ -268,8 +268,25 @@ export const principalIds = (message: string) =>
  * names: the manual text exactly as typed, or the Place ID of a chosen Google
  * suggestion (never both; Google's text is never submitted). Phoenix owns the
  * provenance rules.
+ *
+ * The text limit is Phoenix's (`Dhc.Destinations`): at most 500 graphemes of
+ * the trimmed text, which is what `destinationBody` sends.
  */
+const DESTINATION_TEXT_MAX = 500;
+const graphemeSegmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
+const graphemeCount = (text: string) =>
+	[...graphemeSegmenter.segment(text)].length;
+
 export const destinationEntries = {
-	destination_text: v.optional(v.pipe(v.string(), v.maxLength(500)), ""),
+	destination_text: v.optional(
+		v.pipe(
+			v.string(),
+			v.check(
+				(text) => graphemeCount(text.trim()) <= DESTINATION_TEXT_MAX,
+				`Destination must be ${DESTINATION_TEXT_MAX} characters or fewer`,
+			),
+		),
+		"",
+	),
 	destination_place_id: v.optional(v.pipe(v.string(), v.maxLength(255)), ""),
 };

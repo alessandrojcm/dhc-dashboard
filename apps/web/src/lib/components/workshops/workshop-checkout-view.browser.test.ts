@@ -75,6 +75,28 @@ test("failed: Try Again and Cancel send the matching events", async () => {
 	expect(oncancel).toHaveBeenCalledTimes(1);
 });
 
+test("failed after Stripe took the payment: says so and offers only Try Again", async () => {
+	const onretry = vi.fn();
+	const screen = await renderState("failed", {
+		failure: {
+			message: "Registration failed",
+			stage: "completingRegistration",
+		},
+		onretry,
+	});
+
+	await expect.element(screen.getByText("Payment received")).toBeVisible();
+	await expect
+		.element(screen.getByText(/Your payment went through/))
+		.toBeVisible();
+	await expect
+		.element(screen.getByRole("button", { name: "Cancel" }))
+		.not.toBeInTheDocument();
+
+	await screen.getByRole("button", { name: "Try Again" }).click();
+	expect(onretry).toHaveBeenCalledTimes(1);
+});
+
 test("a live actor drives the view through confirmation without creating a new payment intent on retry", async () => {
 	let confirmAttempts = 0;
 	const confirmPayment = vi.fn(async () => {

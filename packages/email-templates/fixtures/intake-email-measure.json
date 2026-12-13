@@ -769,6 +769,35 @@
       "expectedHtml": "<p>Hi xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,</p>",
       "expectedLength": 51,
       "fits": true
+    },
+    {
+      "name": "a blank linked text is visible text, because its plain text carries the href",
+      "emailType": "contact_pay",
+      "body": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": " ",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "https://a.ie"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expectedHtml": "<p><a href=\"https://a.ie\" target=\"_blank\" rel=\"noopener noreferrer\"> </a></p>",
+      "expectedLength": 77,
+      "fits": true
     }
   ],
   "refusals": [

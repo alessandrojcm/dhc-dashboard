@@ -173,9 +173,9 @@ onActor?.(actorRef);
 const machineState = $derived($snapshot.value as PaymentMachineState);
 const failure = $derived($snapshot.context.failure);
 
-// Toast every failure, not only recoverable ones. A terminal failure clears
-// the acceptance proof, and the form's refresh then re-renders this page as
-// step 1 — unmounting the inline alert almost immediately. The toast lives in
+// Toast every failure, not only recoverable ones. After a terminal failure
+// Phoenix answers the (now dead) acceptance proof with a restart, and the
+// form's refresh then re-renders this page as step 1 — unmounting the inline alert almost immediately. The toast lives in
 // the layout, so it is what the invitee actually gets to read.
 //
 // Since SvelteKit 3, a remote form's `submit()` awaits that refresh before it

@@ -28,6 +28,19 @@ describe("redactIntakeLinks", () => {
 		);
 	});
 
+	it("redacts a percent-encoded path in a query, in either hex case", () => {
+		expect(
+			redactIntakeLinks(
+				`https://app.example.com/login?next=%2Fbeginners%2Fintake%2F${token}%2Fpayment`,
+			),
+		).toBe(
+			`https://app.example.com/login?next=%2Fbeginners%2Fintake%2F${REDACTED}%2Fpayment`,
+		);
+		expect(
+			redactIntakeLinks(`/login?next=%2fbeginners%2fintake%2f${token}&x=1`),
+		).toBe(`/login?next=%2fbeginners%2fintake%2f${REDACTED}&x=1`);
+	});
+
 	it("leaves other paths alone", () => {
 		expect(redactIntakeLinks("/dashboard/beginners-workshop")).toBe(
 			"/dashboard/beginners-workshop",

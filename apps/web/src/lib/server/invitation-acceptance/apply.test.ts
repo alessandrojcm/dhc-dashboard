@@ -51,7 +51,7 @@ describe("applyInvitationRouteOutcome", () => {
 		});
 		const store = sveltekitAcceptanceCookies(cookies);
 		const outcome = decideInvitationRoute({
-			hasAcceptanceProof: true,
+			proof: "proof",
 			result: acceptanceView("accepted", {
 				invitationEmail: "invitee@example.com",
 			}),
@@ -92,7 +92,7 @@ describe("applyInvitationRouteOutcome", () => {
 			_dhc_onboarding_acceptance: "proof",
 		});
 		const outcome = decideInvitationRoute({
-			hasAcceptanceProof: true,
+			proof: "proof",
 			result: acceptanceView("accepted"),
 		});
 
@@ -108,16 +108,38 @@ describe("applyInvitationRouteOutcome", () => {
 		expect(isRedirect(thrown)).toBe(true);
 	});
 
-	it("restart in render mode returns the restart view after clearing the proof", () => {
+	it("restart in render mode returns the restart view and leaves the cookie alone", () => {
 		const store = recordingCookieStore({ proof: "proof" });
 
 		const view = applyInvitationRouteOutcome(
-			decideInvitationRoute({ hasAcceptanceProof: false }),
+			decideInvitationRoute({
+				proof: "proof",
+				result: acceptanceView("restartVerification", {}, 409),
+			}),
 			{ cookies: store.cookies, invitationId: "inv", mode: "render" },
 		);
 
 		expect(view).toEqual({ state: "restartVerification" });
-		expect(store.effects).toEqual([{ type: "clearProof" }]);
+		expect(store.effects).toEqual([]);
+		expect(store.proof).toBe("proof");
+	});
+
+	it("a clear only removes the proof the request read, not one stored since", () => {
+		const { cookies, operations } = fakeCookies({
+			_dhc_onboarding_acceptance: "old",
+		});
+		const store = sveltekitAcceptanceCookies(cookies);
+
+		applyRouteEffects(
+			[
+				{ type: "storeProof", proof: "new" },
+				{ type: "clearAcceptanceProof", proof: "old" },
+			],
+			store,
+		);
+
+		expect(operations).toEqual(["set:_dhc_onboarding_acceptance"]);
+		expect(store.readProof()).toBe("new");
 	});
 
 	it("show in render mode returns the Phoenix view untouched", () => {
@@ -125,7 +147,7 @@ describe("applyInvitationRouteOutcome", () => {
 
 		const view = applyInvitationRouteOutcome(
 			decideInvitationRoute({
-				hasAcceptanceProof: true,
+				proof: "proof",
 				result: acceptanceView("paymentReady", { complimentary: true }),
 			}),
 			{ cookies: store.cookies, invitationId: "inv", mode: "render" },
@@ -142,10 +164,10 @@ describe("applyInvitationRouteOutcome", () => {
 			const outcome =
 				type === "SHOW"
 					? decideInvitationRoute({
-							hasAcceptanceProof: true,
+							proof: "proof",
 							result: acceptanceView("paymentPending"),
 						})
-					: decideInvitationRoute({ hasAcceptanceProof: false });
+					: decideInvitationRoute({ proof: undefined });
 
 			const thrown = capture(() =>
 				applyInvitationRouteOutcome(outcome, {
@@ -168,7 +190,7 @@ describe("applyInvitationRouteOutcome", () => {
 		const thrown = capture(() =>
 			applyInvitationRouteOutcome(
 				decideInvitationRoute({
-					hasAcceptanceProof: true,
+					proof: "proof",
 					result: { kind: "unavailable", reason: "network" },
 				}),
 				{ cookies: store.cookies, invitationId: "inv", mode: "render" },
@@ -186,7 +208,7 @@ describe("applyInvitationRouteOutcome", () => {
 		const thrown = capture(() =>
 			applyInvitationRouteOutcome(
 				decideInvitationRoute({
-					hasAcceptanceProof: true,
+					proof: "proof",
 					result: { kind: "rejected", httpStatus: 400, detail: "bad" },
 				}),
 				{ cookies: store.cookies, invitationId: "inv", mode: "render" },
@@ -202,7 +224,7 @@ describe("applyInvitationRouteOutcome", () => {
 		const thrown = capture(() =>
 			applyInvitationRouteOutcome(
 				decideInvitationRoute({
-					hasAcceptanceProof: true,
+					proof: "proof",
 					result: { kind: "unexpected_response", httpStatus: 200 },
 				}),
 				{ cookies: store.cookies, invitationId: "inv", mode: "render" },

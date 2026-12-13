@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	escapeHtml,
 	INTAKE_EMAIL_LIMIT,
+	type IntakeEmailNode,
 	measureIntakeEmail,
 	refusedSubjectTokens,
 } from "./measure.js";
@@ -55,6 +56,23 @@ describe("measureIntakeEmail", () => {
 				"firstName",
 			]),
 		).toMatchObject({ html: "<p><br></p>", hasText: false });
+	});
+
+	it("counts a blank linked text as text, as Phoenix's plain text adds the href", () => {
+		const linked = (text: string, href: string): IntakeEmailNode => ({
+			type: "doc",
+			content: [
+				{
+					type: "paragraph",
+					content: [
+						{ type: "text", text, marks: [{ type: "link", attrs: { href } }] },
+					],
+				},
+			],
+		});
+		expect(measureIntakeEmail(linked(" ", "https://a.ie"), []).hasText).toBe(
+			true,
+		);
 	});
 });
 
