@@ -1687,7 +1687,6 @@ defmodule Dhc.Workshops.PaymentCommands do
       "invoice_creation[enabled]": "true",
       "payment_method_types[]": "card",
       "payment_method_types[]": "link",
-      "payment_method_types[]": "sepa_debit",
       "phone_number_collection[enabled]": "true",
       "line_items[0][quantity]": 1,
       "line_items[0][price_data][currency]": "eur",
