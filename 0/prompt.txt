@@ -1,0 +1,17 @@
+can you check the sentry errors that popped up today
+
+---
+
+you have the mcp my friend
+
+---
+
+try again
+
+---
+
+okay lets do 2
+
+---
+
+but isnt the dsn meant to be public? that is what sentry has in their docs

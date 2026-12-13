@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.12.3-nightly.202610290619.38ef30056",
+  "checkpoint_id": "01M9R1EZ20SEA7NRJHBZD5CW1E",
+  "session_id": "ses_d9adb8283ffentqSW5qNEv6C5e",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-13T15:48:37.301632Z",
+  "branch": "main",
+  "checkpoints_count": 5,
+  "save_step_count": 5,
+  "files_touched": [
+    "fly.toml"
+  ],
+  "agent": "OpenCode",
+  "model": "opus",
+  "turn_id": "5dc39b46d8dd",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 64,
+    "cache_creation_tokens": 95239,
+    "cache_read_tokens": 2013811,
+    "output_tokens": 8406,
+    "api_call_count": 28
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 5
+  }
+}
