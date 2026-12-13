@@ -10,6 +10,7 @@ defmodule Dhc.Workshops.PaymentCommandsTest do
   use Oban.Testing, repo: Dhc.Repo
 
   alias Dhc.Repo
+  alias Dhc.StripeWebhooks
   alias Dhc.WorkshopFixtures
   alias Dhc.Workshops
 
@@ -394,6 +395,263 @@ defmodule Dhc.Workshops.PaymentCommandsTest do
     end
   end
 
+  describe "Stripe events conclude member payments (payment_intent.succeeded)" do
+    setup do
+      workshop =
+        WorkshopFixtures.workshop_fixture(
+          status: "published",
+          price_member: 1800.0,
+          max_capacity: 2
+        )
+
+      %{auth_user_id: member_id} = WorkshopFixtures.member_fixture()
+      %{workshop: workshop, member_id: member_id}
+    end
+
+    test "registers a member whose browser never completed", ctx do
+      pi = start_member_payment!(ctx.workshop, ctx.member_id)
+
+      assert :ok = StripeWebhooks.process_event(payment_intent_event(pi, ctx))
+
+      assert [%Registration{status: "confirmed", stripe_payment_intent_id: ^pi}] =
+               registrations(ctx.workshop)
+
+      assert %{status: "registered", concluded_at: %DateTime{}} = attempt_for(pi)
+    end
+
+    test "a browser completion after the event answers with the same Registration", ctx do
+      pi = start_member_payment!(ctx.workshop, ctx.member_id)
+
+      assert {:ok, :registered} = payment_intent_succeeded(pi, ctx)
+      [registration] = registrations(ctx.workshop)
+
+      assert {:ok, %Registration{id: id}} = complete_member(ctx.workshop, ctx.member_id, pi)
+      assert id == registration.id
+      assert [_one] = registrations(ctx.workshop)
+    end
+
+    test "the event after a browser completion, and Stripe's retries, write nothing", ctx do
+      pi = start_member_payment!(ctx.workshop, ctx.member_id)
+      assert {:ok, registration} = complete_member(ctx.workshop, ctx.member_id, pi)
+      attempt = attempt_for(pi)
+
+      for _retry <- 1..2 do
+        assert {:ok, :registered} = payment_intent_succeeded(pi, ctx)
+      end
+
+      assert [%Registration{id: id}] = registrations(ctx.workshop)
+      assert id == registration.id
+      assert attempt_for(pi) == attempt
+    end
+
+    test "a full Workshop concludes with one compensating Refund", ctx do
+      ctx.workshop |> Ecto.Changeset.change(max_capacity: 1) |> Repo.update!()
+      pi = start_member_payment!(ctx.workshop, ctx.member_id)
+      %{auth_user_id: other_id} = WorkshopFixtures.member_fixture()
+
+      WorkshopFixtures.registration_fixture(
+        workshop_id: ctx.workshop.id,
+        member_user_id: other_id,
+        status: "confirmed"
+      )
+
+      assert {:ok, :compensation_pending} = payment_intent_succeeded(pi, ctx)
+      assert {:ok, :compensation_pending} = payment_intent_succeeded(pi, ctx)
+      assert {:error, :compensation_pending} = complete_member(ctx.workshop, ctx.member_id, pi)
+
+      assert %{status: "compensating"} = attempt = attempt_for(pi)
+
+      assert [%Refund{status: "pending", refund_reason: "Workshop capacity exhausted"} = refund] =
+               Repo.all(from(r in Refund, where: r.payment_attempt_id == ^attempt.id))
+
+      assert [_one] = all_enqueued(worker: RefundWorker, args: %{refund_id: refund.id})
+      assert [_other_member_only] = registrations(ctx.workshop)
+    end
+
+    test "a cancelled Workshop concludes with a compensating Refund", ctx do
+      pi = start_member_payment!(ctx.workshop, ctx.member_id)
+      ctx.workshop |> Ecto.Changeset.change(status: "cancelled") |> Repo.update!()
+
+      assert :ok = StripeWebhooks.process_event(payment_intent_event(pi, ctx))
+
+      assert %{status: "compensating"} = attempt = attempt_for(pi)
+
+      assert %Refund{status: "pending", refund_reason: "Workshop unavailable"} =
+               Repo.get_by!(Refund, payment_attempt_id: attempt.id)
+
+      assert registrations(ctx.workshop) == []
+    end
+
+    test "re-validates against Stripe instead of trusting the event payload", ctx do
+      pi = start_member_payment!(ctx.workshop, ctx.member_id, %{"status" => "processing"})
+
+      # The event claims success; Stripe's own answer does not.
+      assert {:ok, {:rejected, :payment_not_completed}} = payment_intent_succeeded(pi, ctx)
+      assert registrations(ctx.workshop) == []
+      assert %{status: "pending"} = attempt_for(pi)
+    end
+
+    test "a Stripe outage fails the event so it retries", ctx do
+      pi = "pi_unknown_to_stripe_#{System.unique_integer([:positive])}"
+
+      assert {:error, :payment_failed} = payment_intent_succeeded(pi, ctx)
+
+      assert {:error, :payment_failed} =
+               StripeWebhooks.process_event(payment_intent_event(pi, ctx))
+    end
+
+    test "acknowledges a Workshop that no longer exists", ctx do
+      pi = "pi_gone_#{System.unique_integer([:positive])}"
+      gone = %{ctx | workshop: %{ctx.workshop | id: Ecto.UUID.generate()}}
+      put_payment_intent(pi, gone.workshop, ctx.member_id)
+
+      assert {:ok, {:rejected, :not_found}} = payment_intent_succeeded(pi, gone)
+      assert :ok = StripeWebhooks.process_event(payment_intent_event(pi, gone))
+    end
+
+    test "ignores PaymentIntents that are not member Workshop registrations", ctx do
+      for metadata <- [
+            # Membership / Invitation Acceptance PaymentIntents carry no Workshop metadata.
+            %{},
+            %{"invitation_id" => Ecto.UUID.generate()},
+            %{"type" => "membership", "user_id" => ctx.member_id},
+            # An external Workshop payment's PaymentIntent belongs to its Checkout Session.
+            %{
+              "type" => "workshop_registration",
+              "actor_type" => "external",
+              "workshop_id" => ctx.workshop.id
+            },
+            %{
+              "type" => "workshop_registration",
+              "actor_type" => "member",
+              "workshop_id" => "not-a-uuid",
+              "user_id" => ctx.member_id
+            }
+          ] do
+        object = %{"id" => "pi_foreign", "status" => "succeeded", "metadata" => metadata}
+
+        assert {:ok, :not_ours} =
+                 PaymentCommands.execute(:system, {:apply_payment_intent_succeeded, object})
+
+        assert :ok =
+                 StripeWebhooks.process_event(%{
+                   "type" => "payment_intent.succeeded",
+                   "data" => %{"object" => object}
+                 })
+      end
+
+      assert {:ok, :not_ours} =
+               PaymentCommands.execute(:system, {:apply_payment_intent_succeeded, %{}})
+
+      assert Repo.aggregate(PaymentAttempt, :count) == 0
+      assert registrations(ctx.workshop) == []
+    end
+  end
+
+  describe "Stripe events conclude external payments (checkout.session.completed)" do
+    setup do
+      workshop =
+        WorkshopFixtures.workshop_fixture(
+          status: "published",
+          is_public: true,
+          price_non_member: 2400.0,
+          max_capacity: 2
+        )
+
+      %{workshop: workshop}
+    end
+
+    test "registers a payer who never came back to the return URL", %{workshop: workshop} do
+      {cs, attempt_id} = start_external_payment!(workshop)
+
+      assert :ok = StripeWebhooks.process_event(checkout_event(cs))
+
+      assert [%Registration{status: "confirmed", stripe_checkout_session_id: ^cs}] =
+               registrations(workshop)
+
+      assert %{status: "registered"} = Repo.get!(PaymentAttempt, attempt_id)
+    end
+
+    test "the payer's return after the event answers with the same Registration", %{
+      workshop: workshop
+    } do
+      {cs, _attempt_id} = start_external_payment!(workshop)
+
+      assert {:ok, :registered} = checkout_session_completed(cs)
+      assert {:ok, :registered} = checkout_session_completed(cs)
+      [registration] = registrations(workshop)
+
+      assert {:ok, %Registration{id: id}} =
+               Workshops.complete_external_registration(workshop.id, cs)
+
+      assert id == registration.id
+      assert [_one] = registrations(workshop)
+    end
+
+    test "the event after the payer's return writes nothing", %{workshop: workshop} do
+      {cs, attempt_id} = start_external_payment!(workshop)
+      assert {:ok, registration} = Workshops.complete_external_registration(workshop.id, cs)
+
+      assert {:ok, :registered} = checkout_session_completed(cs)
+      assert [%Registration{id: id}] = registrations(workshop)
+      assert id == registration.id
+      assert %{status: "registered"} = Repo.get!(PaymentAttempt, attempt_id)
+    end
+
+    test "a full Workshop concludes with one compensating Refund", %{workshop: workshop} do
+      workshop |> Ecto.Changeset.change(max_capacity: 1) |> Repo.update!()
+      {cs, attempt_id} = start_external_payment!(workshop)
+      %{auth_user_id: member_id} = WorkshopFixtures.member_fixture()
+
+      WorkshopFixtures.registration_fixture(
+        workshop_id: workshop.id,
+        member_user_id: member_id,
+        status: "confirmed"
+      )
+
+      assert {:ok, :compensation_pending} = checkout_session_completed(cs)
+      assert {:ok, :compensation_pending} = checkout_session_completed(cs)
+
+      assert {:error, :compensation_pending} =
+               Workshops.complete_external_registration(workshop.id, cs)
+
+      assert %{status: "compensating"} = Repo.get!(PaymentAttempt, attempt_id)
+
+      assert [%Refund{refund_reason: "Workshop capacity exhausted"}] =
+               Repo.all(from(r in Refund, where: r.payment_attempt_id == ^attempt_id))
+    end
+
+    test "acknowledges a session Stripe has not been paid for yet", %{workshop: workshop} do
+      {cs, attempt_id} = start_external_payment!(workshop, %{"payment_status" => "unpaid"})
+
+      assert {:ok, {:rejected, :payment_not_completed}} = checkout_session_completed(cs)
+      assert :ok = StripeWebhooks.process_event(checkout_event(cs))
+      assert registrations(workshop) == []
+      assert %{status: "pending"} = Repo.get!(PaymentAttempt, attempt_id)
+    end
+
+    test "ignores sessions that are not external Workshop registrations", %{workshop: workshop} do
+      for metadata <- [
+            # A Beginners' Intake payment session.
+            %{"type" => "beginners_intake_payment"},
+            %{},
+            %{
+              "type" => "workshop_registration",
+              "actor_type" => "member",
+              "workshop_id" => workshop.id,
+              "user_id" => Ecto.UUID.generate()
+            }
+          ] do
+        session = %{"id" => "cs_foreign", "status" => "complete", "metadata" => metadata}
+
+        assert {:ok, :not_ours} =
+                 PaymentCommands.execute(:system, {:apply_checkout_session_completed, session})
+      end
+
+      assert registrations(workshop) == []
+    end
+  end
+
   describe "actors" do
     test "every command refuses the wrong actor before any read" do
       id = Ecto.UUID.generate()
@@ -407,6 +665,8 @@ defmodule Dhc.Workshops.PaymentCommandsTest do
             {{:coordinator, nil}, {:cancel_workshop, id, & &1, :keep}},
             {{:coordinator, nil}, {:request_refund, id, id, "x"}},
             {{:coordinator, id}, {:submit_refund, id}},
+            {{:member, id}, {:apply_payment_intent_succeeded, %{}}},
+            {:external, {:apply_checkout_session_completed, %{}}},
             {:external, :reconcile_refunds}
           ] do
         assert {:error, :forbidden} = PaymentCommands.execute(actor, command)
@@ -791,6 +1051,61 @@ defmodule Dhc.Workshops.PaymentCommandsTest do
 
   defp complete_member(workshop, member_id, pi),
     do: PaymentCommands.execute({:member, member_id}, {:complete_member_payment, workshop.id, pi})
+
+  # The event payload is what Stripe sends; the command re-reads the
+  # PaymentIntent from the stub, which may say something else.
+  defp payment_intent_object(pi, ctx),
+    do: StripeStub.member_payment_intent(pi, ctx.workshop.id, ctx.member_id)
+
+  defp payment_intent_succeeded(pi, ctx),
+    do:
+      PaymentCommands.execute(
+        :system,
+        {:apply_payment_intent_succeeded, payment_intent_object(pi, ctx)}
+      )
+
+  defp payment_intent_event(pi, ctx),
+    do: %{
+      "id" => "evt_#{System.unique_integer([:positive])}",
+      "type" => "payment_intent.succeeded",
+      "data" => %{"object" => payment_intent_object(pi, ctx)}
+    }
+
+  defp start_external_payment!(workshop, overrides \\ %{}) do
+    attempt_id = Ecto.UUID.generate()
+
+    {:ok, %{checkout_session_id: cs}} =
+      Workshops.create_external_checkout_session(workshop.id, attempt_id, app_return_url())
+
+    StripeStub.put_object(
+      :checkout_sessions,
+      StripeStub.checkout_session(cs, workshop.id, attempt_id, overrides)
+    )
+
+    {cs, attempt_id}
+  end
+
+  defp checkout_session_object(cs) do
+    {:ok, session} = StripeStub.retrieve_checkout_session(cs)
+    session
+  end
+
+  defp checkout_session_completed(cs),
+    do:
+      PaymentCommands.execute(
+        :system,
+        {:apply_checkout_session_completed, checkout_session_object(cs)}
+      )
+
+  defp checkout_event(cs),
+    do: %{
+      "id" => "evt_#{System.unique_integer([:positive])}",
+      "type" => "checkout.session.completed",
+      "data" => %{"object" => checkout_session_object(cs)}
+    }
+
+  defp registrations(workshop),
+    do: Repo.all(from(r in Registration, where: r.club_activity_id == ^workshop.id))
 
   # Stripe's embedded Checkout returns the payer to the dashboard's own
   # origin (`Dhc.Stripe.ReturnUrl`); the test app URL is the dashboard.

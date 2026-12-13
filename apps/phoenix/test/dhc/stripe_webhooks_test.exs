@@ -7,6 +7,8 @@ defmodule Dhc.StripeWebhooksTest do
   @membership_required {:stripe_sync, :customer_required}
   @membership_optional {:stripe_sync, :customer_optional}
   @workshop_refund :workshop_refund
+  @workshop_member_payment {:workshop_payment, :payment_intent_succeeded}
+  @workshop_external_payment {:workshop_payment, :checkout_session_completed}
   @intake_complete {:beginners_intake, :complete_payment}
   @intake_release {:beginners_intake, :release_payment}
   @intake_refund {:beginners_intake, :apply_refund_event}
@@ -26,13 +28,13 @@ defmodule Dhc.StripeWebhooksTest do
     "invoice.upcoming" => [@acceptance, @membership_optional],
     "invoice.marked_uncollectible" => [@acceptance, @membership_optional],
     "invoice.payment_succeeded" => [@acceptance, @membership_optional],
-    "payment_intent.succeeded" => [@acceptance, @membership_optional],
+    "payment_intent.succeeded" => [@workshop_member_payment, @acceptance, @membership_optional],
     "payment_intent.payment_failed" => [@acceptance, @membership_optional],
     "payment_intent.canceled" => [@acceptance, @membership_optional],
     "refund.created" => [@workshop_refund, @intake_refund],
     "refund.updated" => [@workshop_refund, @intake_refund],
     "refund.failed" => [@workshop_refund, @intake_refund],
-    "checkout.session.completed" => [@intake_complete],
+    "checkout.session.completed" => [@intake_complete, @workshop_external_payment],
     "checkout.session.expired" => [@intake_release]
   }
 
@@ -53,6 +55,15 @@ defmodule Dhc.StripeWebhooksTest do
 
         assert @acceptance in targets == acceptance_prefix?, "unexpected route for #{type}"
       end
+    end
+
+    test "only payment_intent.succeeded and checkout.session.completed conclude Workshop payments" do
+      concluding =
+        for {type, targets} <- StripeWebhooks.routes(),
+            Enum.any?(targets, &match?({:workshop_payment, _kind}, &1)),
+            do: type
+
+      assert Enum.sort(concluding) == ["checkout.session.completed", "payment_intent.succeeded"]
     end
 
     test "charge events are not routed" do
