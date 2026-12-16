@@ -1,0 +1,10 @@
+i was told the pagination is a bit flakey (in the waitlist table specifically bt perhaps is general). I was told:
+
+Hi - if you click through the members list, all the way to the end, there are 4 on the last page. But if you click back and next again, there are now 5 on the last page. Click back/next again, and now there are 6 on the last page. Not a big deal, but I thought we were getting live sign-ups every time I clicked through the list and back.
+
+
+can we check this
+
+---
+
+okay cool, push and open a pr
