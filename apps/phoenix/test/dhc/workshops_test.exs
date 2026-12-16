@@ -22,6 +22,7 @@ defmodule Dhc.WorkshopsTest do
   """
 
   use Dhc.DataCase, async: false
+  use Oban.Testing, repo: Dhc.Repo
 
   alias Dhc.Repo
   alias Dhc.WorkshopFixtures
@@ -659,6 +660,39 @@ defmodule Dhc.WorkshopsTest do
       assert {:ok, published} = Workshops.publish_workshop(workshop.id)
 
       assert published.status == "published"
+    end
+
+    test "queues the announcement when the Workshop opted into a channel" do
+      workshop =
+        WorkshopFixtures.workshop_fixture(
+          status: "planned",
+          announce_email: true,
+          announce_discord: false
+        )
+
+      assert {:ok, _published} = Workshops.publish_workshop(workshop.id)
+
+      assert_enqueued(
+        worker: Dhc.WorkshopAnnouncements.Worker,
+        args: %{"workshop_id" => workshop.id, "announcement_type" => "status_changed"}
+      )
+    end
+
+    test "queues no announcement when no channel is on" do
+      workshop = WorkshopFixtures.workshop_fixture(status: "planned")
+
+      assert {:ok, _published} = Workshops.publish_workshop(workshop.id)
+
+      refute_enqueued(worker: Dhc.WorkshopAnnouncements.Worker)
+    end
+
+    test "queues no announcement when publishing is refused" do
+      published =
+        WorkshopFixtures.workshop_fixture(status: "published", announce_email: true)
+
+      assert {:error, :not_publishable} = Workshops.publish_workshop(published.id)
+
+      refute_enqueued(worker: Dhc.WorkshopAnnouncements.Worker)
     end
 
     test "cancels published Workshops" do

@@ -74,6 +74,7 @@ defmodule Dhc.Workshops do
   alias Dhc.Auth.{Capabilities, Principal}
   alias Dhc.Destinations
   alias Dhc.Repo
+  alias Dhc.WorkshopAnnouncements
   alias Dhc.WorkshopCalendar
 
   alias Dhc.Workshops.{
@@ -1117,11 +1118,21 @@ defmodule Dhc.Workshops do
 
   @doc """
   Publishes a planned Workshop.
+
+  Publishing opens registration, so it is the moment the Workshop is
+  announced: the announcement job is queued in the same transaction, on the
+  channels the Workshop opted into (`announce_discord`/`announce_email`).
   """
   @spec publish_workshop(binary()) ::
           {:ok, Workshop.t()} | {:error, :not_found | :not_publishable}
   def publish_workshop(workshop_id) when is_binary(workshop_id) do
-    transition_workshop(workshop_id, "planned", "published", :not_publishable)
+    transition_workshop(
+      workshop_id,
+      "planned",
+      "published",
+      :not_publishable,
+      &WorkshopAnnouncements.queue(&1, "status_changed")
+    )
   end
 
   @doc """
@@ -1243,7 +1254,7 @@ defmodule Dhc.Workshops do
     }
   end
 
-  defp transition_workshop(workshop_id, from_status, to_status, invalid_reason) do
+  defp transition_workshop(workshop_id, from_status, to_status, invalid_reason, after_transition) do
     Repo.transaction(fn ->
       case Repo.one(from(w in Workshop, where: w.id == ^workshop_id, lock: "FOR UPDATE")) do
         nil ->
@@ -1252,6 +1263,7 @@ defmodule Dhc.Workshops do
         %Workshop{status: ^from_status} = workshop ->
           transitioned = workshop |> Ecto.Changeset.change(status: to_status) |> Repo.update!()
           :ok = WorkshopCalendar.record_change(:workshop, transitioned.id)
+          :ok = after_transition.(transitioned)
           transitioned
 
         %Workshop{} ->

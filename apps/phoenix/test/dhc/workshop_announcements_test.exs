@@ -160,6 +160,11 @@ defmodule Dhc.WorkshopAnnouncementsTest do
       assert formatted == "March 15, 2024 at 06:00 PM"
     end
 
+    test "reads the time on the Dublin clock in summer" do
+      assert WorkshopAnnouncements.format_date(~U[2024-07-15 17:00:00Z]) ==
+               "July 15, 2024 at 06:00 PM"
+    end
+
     test "returns the string as-is if it cannot be parsed" do
       assert WorkshopAnnouncements.format_date("not-a-date") == "not-a-date"
     end

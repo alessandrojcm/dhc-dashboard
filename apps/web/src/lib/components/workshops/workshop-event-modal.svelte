@@ -458,6 +458,11 @@ const hasEditAction = $derived(!!event.handleEdit);
 	<footer
 		class="shrink-0 border-t border-border/80 bg-muted/20 px-5 py-4 sm:px-6"
 	>
+		{#if workshop.status === "planned" && (workshop.announceEmail || workshop.announceDiscord)}
+			<p class="mb-3 text-sm text-muted-foreground">
+				Publishing announces this workshop by {getAnnouncementLabel()}.
+			</p>
+		{/if}
 		<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 			{#if workshop.status === "planned"}
 				<Button

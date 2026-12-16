@@ -100,20 +100,16 @@ const baseInitialFormValue = $derived.by(() => ({
 	price_non_member: initialData?.price_non_member ?? 0,
 	is_public: initialData?.is_public ?? false,
 	refund_deadline_days: initialData?.refund_deadline_days ?? undefined,
-}));
-const createInitialFormValue = $derived({
-	...baseInitialFormValue,
 	announce_discord: initialData?.announce_discord ?? false,
 	announce_email: initialData?.announce_email ?? false,
-});
-const updateInitialFormValue = $derived({ ...baseInitialFormValue });
+}));
 
 // Current callers pass a static mode, so initialize only the selected
 // module-scoped remote form and avoid clobbering another mounted form instance.
 if (untrack(() => mode) === "create") {
-	initForm(createWorkshop, () => createInitialFormValue);
+	initForm(createWorkshop, () => baseInitialFormValue);
 } else {
-	initForm(updateWorkshop, () => updateInitialFormValue);
+	initForm(updateWorkshop, () => baseInitialFormValue);
 }
 
 // Derived values for reading form state
@@ -150,10 +146,10 @@ const refundDeadlineDays = $derived(
 	remoteForm.fields.refund_deadline_days.value(),
 );
 const announceDiscord = $derived(
-	mode === "create" && Boolean(createWorkshop.fields.announce_discord.value()),
+	Boolean(remoteForm.fields.announce_discord.value()),
 );
 const announceEmail = $derived(
-	mode === "create" && Boolean(createWorkshop.fields.announce_email.value()),
+	Boolean(remoteForm.fields.announce_email.value()),
 );
 
 /**
@@ -518,104 +514,106 @@ const successMessage = $derived(remoteForm.result?.success);
 				</div>
 			</section>
 
-			<!-- Communication Settings Section (Create mode only) -->
-			{#if mode === "create"}
-				<section
-					class="space-y-6 rounded-2xl border border-border/80 bg-card p-5 shadow-[4px_4px_0_rgb(18_24_39_/_8%)] sm:p-6 lg:col-start-1"
-					aria-labelledby="communication-heading"
-				>
-					<div class="flex items-start gap-4">
-						<div
-							class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-bold text-primary"
+			<!-- Announcements: sent when the workshop is published (Phoenix publish_workshop/1) -->
+			<section
+				class="space-y-6 rounded-2xl border border-border/80 bg-card p-5 shadow-[4px_4px_0_rgb(18_24_39_/_8%)] sm:p-6 lg:col-start-1"
+				aria-labelledby="communication-heading"
+			>
+				<div class="flex items-start gap-4">
+					<div
+						class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-bold text-primary"
+					>
+						4
+					</div>
+					<div>
+						<h2
+							id="communication-heading"
+							class="text-xl font-semibold tracking-tight"
 						>
-							4
-						</div>
-						<div>
-							<h2
-								id="communication-heading"
-								class="text-xl font-semibold tracking-tight"
+							Announcements
+						</h2>
+						<p class="mt-1 text-sm leading-6 text-muted-foreground">
+							Optional. Choose where to announce this workshop when you publish
+							it.
+						</p>
+					</div>
+				</div>
+
+				<div class="grid gap-4 md:grid-cols-2">
+					<div class="rounded-xl border border-border bg-muted/20 p-4">
+						<div class="flex items-start justify-between gap-3">
+							<label
+								for="announce_discord"
+								class="flex min-h-11 flex-1 cursor-pointer items-start gap-3"
 							>
-								Announcements
-							</h2>
-							<p class="mt-1 text-sm leading-6 text-muted-foreground">
-								Optional. Choose where future workshop updates are sent.
-							</p>
-						</div>
-					</div>
-
-					<div class="grid gap-4 md:grid-cols-2">
-						<div class="rounded-xl border border-border bg-muted/20 p-4">
-							<div class="flex items-start justify-between gap-3">
-								<label
-									for="announce_discord"
-									class="flex min-h-11 flex-1 cursor-pointer items-start gap-3"
+								<span
+									class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-background text-primary shadow-xs"
 								>
+									<Megaphone aria-hidden="true" class="size-5" />
+								</span>
+								<span>
+									<span class="block font-semibold">Discord</span>
 									<span
-										class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-background text-primary shadow-xs"
+										class="mt-1 block text-sm leading-5 text-muted-foreground"
 									>
-										<Megaphone aria-hidden="true" class="size-5" />
+										Post updates to the club server.
 									</span>
-									<span>
-										<span class="block font-semibold">Discord</span>
-										<span
-											class="mt-1 block text-sm leading-5 text-muted-foreground"
-										>
-											Post updates to the club server.
-										</span>
-									</span>
-								</label>
-								<Switch
-									id="announce_discord"
-									checked={announceDiscord}
-									onCheckedChange={(v) =>
-										createWorkshop.fields.announce_discord.set(v)}
-								/>
-							</div>
-							<input
-								{...createWorkshop.fields.announce_discord.as(
-									"hidden",
-									String(announceDiscord),
-								)}
+								</span>
+							</label>
+							<Switch
+								id="announce_discord"
+								checked={announceDiscord}
+								onCheckedChange={(v) =>
+									remoteForm.fields.announce_discord.set(v)}
+								disabled={!isWorkshopEditable}
 							/>
 						</div>
+						<input
+							{...remoteForm.fields.announce_discord.as(
+								"hidden",
+								String(announceDiscord),
+							)}
+							disabled={!isWorkshopEditable}
+						/>
+					</div>
 
-						<div class="rounded-xl border border-border bg-muted/20 p-4">
-							<div class="flex items-start justify-between gap-3">
-								<label
-									for="announce_email"
-									class="flex min-h-11 flex-1 cursor-pointer items-start gap-3"
+					<div class="rounded-xl border border-border bg-muted/20 p-4">
+						<div class="flex items-start justify-between gap-3">
+							<label
+								for="announce_email"
+								class="flex min-h-11 flex-1 cursor-pointer items-start gap-3"
+							>
+								<span
+									class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-background text-primary shadow-xs"
 								>
+									<Mail aria-hidden="true" class="size-5" />
+								</span>
+								<span>
+									<span class="block font-semibold">Email</span>
 									<span
-										class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-background text-primary shadow-xs"
+										class="mt-1 block text-sm leading-5 text-muted-foreground"
 									>
-										<Mail aria-hidden="true" class="size-5" />
+										Email all active members.
 									</span>
-									<span>
-										<span class="block font-semibold">Email</span>
-										<span
-											class="mt-1 block text-sm leading-5 text-muted-foreground"
-										>
-											Email all active members.
-										</span>
-									</span>
-								</label>
-								<Switch
-									id="announce_email"
-									checked={announceEmail}
-									onCheckedChange={(v) =>
-										createWorkshop.fields.announce_email.set(v)}
-								/>
-							</div>
-							<input
-								{...createWorkshop.fields.announce_email.as(
-									"hidden",
-									String(announceEmail),
-								)}
+								</span>
+							</label>
+							<Switch
+								id="announce_email"
+								checked={announceEmail}
+								onCheckedChange={(v) => remoteForm.fields.announce_email.set(v)}
+								disabled={!isWorkshopEditable}
 							/>
 						</div>
+						<input
+							{...remoteForm.fields.announce_email.as(
+								"hidden",
+								String(announceEmail),
+							)}
+							disabled={!isWorkshopEditable}
+						/>
 					</div>
-				</section>
-			{/if}
+				</div>
+			</section>
 
 			<!-- Pricing & Access Section -->
 			<section
@@ -626,7 +624,7 @@ const successMessage = $derived(remoteForm.result?.success);
 					<div
 						class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary/30 text-sm font-bold text-foreground"
 					>
-						{mode === "create" ? 5 : 4}
+						5
 					</div>
 					<div>
 						<h2
