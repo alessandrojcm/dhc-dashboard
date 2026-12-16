@@ -11,7 +11,9 @@ defmodule Dhc.WorkshopAnnouncements do
 
   require Logger
 
+  alias Dhc.ClubCalendar
   alias Dhc.Repo
+  alias Dhc.WorkshopAnnouncements.Worker
 
   @type workshop :: %{
           id: String.t(),
@@ -29,6 +31,29 @@ defmodule Dhc.WorkshopAnnouncements do
           first_name: String.t(),
           last_name: String.t()
         }
+
+  @doc """
+  Queues the announcement of `workshop` on the channels it opted into.
+
+  Runs inside the caller's transaction, so the job commits or rolls back with
+  the change it announces. A Workshop with neither channel on queues nothing.
+  The worker re-reads the Workshop when it runs and fans out one Discord post
+  and one email per active member.
+  """
+  @spec queue(
+          %{id: String.t(), announce_discord: boolean(), announce_email: boolean()},
+          String.t()
+        ) :: :ok
+  def queue(%{announce_discord: false, announce_email: false}, _announcement_type), do: :ok
+
+  def queue(%{id: workshop_id}, announcement_type) do
+    {:ok, _job} =
+      %{"workshop_id" => workshop_id, "announcement_type" => announcement_type}
+      |> Worker.new()
+      |> Oban.insert()
+
+    :ok
+  end
 
   @doc """
   Fetches a workshop by its UUID.
@@ -171,11 +196,15 @@ defmodule Dhc.WorkshopAnnouncements do
   @doc """
   Formats a datetime for display in messages.
 
-  Returns a human-readable date string like "January 15, 2024 at 3:00 PM".
+  Returns a human-readable date string like "January 15, 2024 at 3:00 PM",
+  read on the club's Dublin clock: members read it as local time.
   """
   @spec format_date(DateTime.t()) :: String.t()
   def format_date(%DateTime{} = datetime) do
-    Calendar.strftime(datetime, "%B %d, %Y at %I:%M %p")
+    datetime
+    |> ClubCalendar.on_date()
+    |> NaiveDateTime.new!(ClubCalendar.time_on(datetime))
+    |> Calendar.strftime("%B %d, %Y at %I:%M %p")
   end
 
   def format_date(datetime) when is_binary(datetime) do

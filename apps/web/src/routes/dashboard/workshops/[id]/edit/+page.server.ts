@@ -46,6 +46,8 @@ export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 			: undefined,
 		is_public: workshop.isPublic,
 		refund_deadline_days: workshop.refundDays,
+		announce_discord: workshop.announceDiscord,
+		announce_email: workshop.announceEmail,
 	};
 
 	return {

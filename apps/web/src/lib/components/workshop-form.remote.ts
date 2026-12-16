@@ -230,6 +230,8 @@ export const updateWorkshop = form(
 			maxCapacity: data.max_capacity,
 			isPublic: data.is_public,
 			refundDays: data.refund_deadline_days ?? undefined,
+			announceDiscord: data.announce_discord,
+			announceEmail: data.announce_email,
 		};
 
 		if (data.price_member !== undefined) {

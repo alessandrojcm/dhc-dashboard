@@ -42,6 +42,9 @@ type Submission = {
 	destinationPlaceId: string;
 	/** Present only if the form (wrongly) submitted Google's credits. */
 	destinationAttributions: string;
+	/** Empty when the control was not submitted at all. */
+	announceDiscord: string;
+	announceEmail: string;
 };
 
 /**
@@ -69,6 +72,8 @@ function recordSubmissions() {
 			destinationText: field("destination_text"),
 			destinationPlaceId: field("destination_place_id"),
 			destinationAttributions: field("destination_attributions"),
+			announceDiscord: field("announce_discord"),
+			announceEmail: field("announce_email"),
 		});
 	};
 
@@ -102,12 +107,17 @@ function renderForm(initialData?: {
 	end: string;
 	destination_text?: string;
 	destination_place_id?: string;
+	announce_discord?: boolean;
+	announce_email?: boolean;
+	status?: "planned" | "published";
 }) {
 	return render(WorkshopForm, {
 		context: venueLookupContext(lookup),
 		props: {
 			mode: initialData ? "edit" : "create",
-			workshopStatus: initialData ? "planned" : undefined,
+			workshopStatus: initialData
+				? (initialData.status ?? "planned")
+				: undefined,
 			initialData: {
 				title: "Longsword basics",
 				location: "Main hall",
@@ -117,6 +127,8 @@ function renderForm(initialData?: {
 					workshop_end_date: new Date(initialData.end),
 					destination_text: initialData.destination_text ?? "",
 					destination_place_id: initialData.destination_place_id ?? "",
+					announce_discord: initialData.announce_discord ?? false,
+					announce_email: initialData.announce_email ?? false,
 				}),
 			},
 		},
@@ -394,6 +406,8 @@ describe("the workshop form's destination input", () => {
 			destinationText: "",
 			destinationPlaceId: "place_hall",
 			destinationAttributions: "",
+			announceDiscord: "false",
+			announceEmail: "false",
 		});
 	});
 
@@ -531,5 +545,45 @@ describe("the workshop form's destination input", () => {
 		await expect
 			.element(screen.getByText("Get directions", { exact: true }))
 			.toBeVisible();
+	});
+});
+
+describe("the workshop form's announcement toggles on edit", () => {
+	const edit = (
+		extra: {
+			announce_discord?: boolean;
+			announce_email?: boolean;
+			status?: "planned" | "published";
+		} = {},
+	) =>
+		renderForm({
+			start: "2026-10-20T17:30:00Z",
+			end: "2026-10-20T19:30:00Z",
+			...extra,
+		});
+
+	const toggle = (screen: Screen, name: "Discord" | "Email") =>
+		screen.getByRole("switch", { name: new RegExp(`^${name}`) });
+
+	it("shows the saved choice and saves a changed one", async () => {
+		const screen = await edit({ announce_email: true });
+
+		await expect.element(toggle(screen, "Email")).toBeChecked();
+		await expect.element(toggle(screen, "Discord")).not.toBeChecked();
+
+		await toggle(screen, "Discord").click();
+
+		expect(await submit(screen, "Update Workshop")).toMatchObject({
+			announceDiscord: "true",
+			announceEmail: "true",
+		});
+	});
+
+	it("shows a published workshop's choice but cannot change it", async () => {
+		const screen = await edit({ status: "published", announce_email: true });
+
+		await expect.element(toggle(screen, "Email")).toBeChecked();
+		await expect.element(toggle(screen, "Email")).toBeDisabled();
+		await expect.element(toggle(screen, "Discord")).toBeDisabled();
 	});
 });
