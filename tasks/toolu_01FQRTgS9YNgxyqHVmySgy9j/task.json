@@ -1,0 +1,23 @@
+{
+  "tool_use_id": "toolu_01FQRTgS9YNgxyqHVmySgy9j",
+  "agent_id": "ses_d8fb9f43effejbmUmD0cRJf7bE",
+  "subagent_type": "build",
+  "task_description": "Fix: venue/intake/redaction/measure",
+  "files": [
+    "apps/phoenix/test/dhc_web/intake_link_privacy_test.exs",
+    "apps/web/src/lib/beginners-workshops/intake-payment-machine.test.ts",
+    "apps/web/src/lib/beginners-workshops/intake-payment-machine.ts",
+    "apps/web/src/lib/venue-lookup/venue-search.svelte.browser.test.ts",
+    "apps/web/src/lib/venue-lookup/venue-search.svelte.ts",
+    "apps/web/src/lib/venue-lookup/venue-search.tear.test.ts"
+  ],
+  "token_usage": {
+    "input_tokens": 96,
+    "cache_creation_tokens": 71032,
+    "cache_read_tokens": 4599184,
+    "output_tokens": 20225,
+    "api_call_count": 48
+  },
+  "started_at": "2026-12-13T16:39:28.448Z",
+  "completed_at": "2026-12-13T16:45:42.399212Z"
+}

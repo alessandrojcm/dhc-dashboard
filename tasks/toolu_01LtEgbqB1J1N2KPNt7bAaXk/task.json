@@ -1,0 +1,24 @@
+{
+  "tool_use_id": "toolu_01LtEgbqB1J1N2KPNt7bAaXk",
+  "agent_id": "ses_d8fa0150affe9xcUyYb1hoSJMl",
+  "subagent_type": "build",
+  "task_description": "Webhook completes Workshop payments",
+  "files": [
+    "apps/phoenix/lib/dhc/stripe_webhooks.ex",
+    "apps/phoenix/lib/dhc/workshops.ex",
+    "apps/phoenix/lib/dhc/workshops/payment_commands.ex",
+    "apps/phoenix/test/dhc/stripe_webhooks_test.exs",
+    "apps/phoenix/test/dhc/workshops/payment_commands_concurrency_test.exs",
+    "apps/phoenix/test/dhc/workshops/payment_commands_test.exs",
+    "docs/agents/where-to-look.md"
+  ],
+  "token_usage": {
+    "input_tokens": 90,
+    "cache_creation_tokens": 161407,
+    "cache_read_tokens": 7145599,
+    "output_tokens": 25147,
+    "api_call_count": 45
+  },
+  "started_at": "2026-12-13T17:07:43.986Z",
+  "completed_at": "2026-12-13T17:15:10.547775Z"
+}

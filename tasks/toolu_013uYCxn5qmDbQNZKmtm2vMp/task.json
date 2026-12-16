@@ -1,0 +1,21 @@
+{
+  "tool_use_id": "toolu_013uYCxn5qmDbQNZKmtm2vMp",
+  "agent_id": "ses_d8fb9d0feffeshnJWCg0vqASk5",
+  "subagent_type": "build",
+  "task_description": "Fix: small validation/copy bugs",
+  "files": [
+    "apps/web/src/lib/components/destination-input.svelte",
+    "apps/web/src/lib/destinations.tear.test.ts",
+    "apps/web/src/lib/schemas/fields.ts",
+    "apps/web/src/lib/server/trusted-cookie-forwarding.ts"
+  ],
+  "token_usage": {
+    "input_tokens": 40,
+    "cache_creation_tokens": 38500,
+    "cache_read_tokens": 1541433,
+    "output_tokens": 12117,
+    "api_call_count": 20
+  },
+  "started_at": "2026-12-13T16:39:37.471Z",
+  "completed_at": "2026-12-13T16:42:52.528371Z"
+}

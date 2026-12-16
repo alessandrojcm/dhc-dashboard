@@ -1,0 +1,53 @@
+Read https://raw.githubusercontent.com/anomalyco/tear/dev/skills/tear/SKILL.md and follow it. Look for bugs in this repo by writing Tear models. Only track state in a model when necessary; focus on writing quick models to find likely bugs.
+
+---
+
+yep let's try find as much bugs as we can
+
+---
+
+spawn subagents to fix all of these
+
+---
+
+> The options are to handle payment_intent.succeeded for Workshops
+
+yeah let's do this, payment has metadata yes? we should handle the workhsop registration in the webhook in case the bug happen on the bworwer
+
+> or no longer clearing dead handles
+
+how so
+
+---
+
+okay agreed
+
+---
+
+> SEPA guest payments don't complete.
+
+lets remove sepa
+
+> AGENTS.md notes the workers suggested
+
+do that
+
+---
+
+no wait, i meant remove SEPA only for external workshop payments
+
+---
+
+okay yeah that;'s fine
+
+---
+
+yes
+
+---
+
+okay push all branches
+
+---
+
+yep

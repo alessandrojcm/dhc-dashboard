@@ -1,0 +1,29 @@
+{
+  "tool_use_id": "toolu_01PxAFdJ7po7YwERy2YxZjoL",
+  "agent_id": "ses_d8fd2853fffeqsJ8Dlio4dvPgB",
+  "subagent_type": "build",
+  "task_description": "Tear: pure BW/table modules",
+  "files": [
+    "apps/web/src/lib/api-error.tear.test.ts",
+    "apps/web/src/lib/beginners-workshops/intake-emails/measure.tear.test.ts",
+    "apps/web/src/lib/beginners-workshops/presentation.tear.test.ts",
+    "apps/web/src/lib/beginners-workshops/reschedule.tear.test.ts",
+    "apps/web/src/lib/cursor-query.tear.test.ts",
+    "apps/web/src/lib/destinations.tear.test.ts",
+    "apps/web/src/lib/inventory/property-values.tear.test.ts",
+    "apps/web/src/lib/server/trusted-cookie-forwarding.tear.test.ts",
+    "apps/web/src/lib/training-announcements/exceptions.tear.test.ts",
+    "apps/web/src/lib/training-announcements/optimistic.tear.test.ts",
+    "apps/web/src/lib/training-announcements/window.tear.test.ts",
+    "apps/web/src/lib/utils/refund-eligibility.tear.test.ts"
+  ],
+  "token_usage": {
+    "input_tokens": 122,
+    "cache_creation_tokens": 121367,
+    "cache_read_tokens": 7589124,
+    "output_tokens": 39947,
+    "api_call_count": 61
+  },
+  "started_at": "2026-12-13T16:12:38.462Z",
+  "completed_at": "2026-12-13T16:28:00.108751Z"
+}
