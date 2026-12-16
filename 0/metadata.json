@@ -1,0 +1,52 @@
+{
+  "cli_version": "0.13.1",
+  "checkpoint_id": "01M9Z6VDNV0TSY53MHGSP49CJE",
+  "session_id": "ses_d8fd26d4cffeWvibzplqjWjd3P",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-16T10:37:29.190211Z",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "save_step_count": 2,
+  "files_touched": [
+    ".gitignore",
+    "apps/web/package.json",
+    "apps/web/src/lib/api-error.tear.test.ts",
+    "apps/web/src/lib/invitation-acceptance/payment-machine.tear.ts",
+    "apps/web/src/lib/server/invitation-acceptance/decision.tear.test.ts",
+    "apps/web/src/lib/server/invitation-acceptance/workflow.tear.ts",
+    "apps/web/src/lib/server/trusted-cookie-forwarding.tear.test.ts",
+    "apps/web/src/lib/training-announcements/announcement.tear.test.ts",
+    "apps/web/src/lib/training-announcements/announcement.ts",
+    "apps/web/src/lib/venue-lookup/venue-search.tear.svelte.browser.test.ts",
+    "fly.toml",
+    "pnpm-lock.yaml"
+  ],
+  "agent": "OpenCode",
+  "model": "opus",
+  "turn_id": "5cd7681bbf1d",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 8,
+    "cache_creation_tokens": 15496,
+    "cache_read_tokens": 238598,
+    "output_tokens": 1700,
+    "api_call_count": 4
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}
