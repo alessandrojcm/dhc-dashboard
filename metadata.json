@@ -1,0 +1,50 @@
+{
+  "cli_version": "0.13.1",
+  "checkpoint_id": "01MA5KN0D1RXMA706ZRPA3CYWA",
+  "strategy": "manual-commit",
+  "branch": "feat/announce-workshops-on-publish",
+  "checkpoints_count": 9,
+  "files_touched": [
+    "apps/phoenix/lib/dhc/workshop_announcements.ex",
+    "apps/phoenix/lib/dhc/workshops.ex",
+    "apps/phoenix/test/dhc/workshop_announcements_test.exs",
+    "apps/phoenix/test/dhc/workshops_test.exs",
+    "apps/web/src/lib/components/ui/switch/switch.svelte",
+    "apps/web/src/lib/components/workshop-form.browser.test.ts",
+    "apps/web/src/lib/components/workshop-form.remote.ts",
+    "apps/web/src/lib/components/workshop-form.svelte",
+    "apps/web/src/lib/components/workshops/workshop-event-modal.svelte",
+    "apps/web/src/routes/dashboard/workshops/[id]/edit/+page.server.ts",
+    "fly.toml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 248,
+    "cache_creation_tokens": 236996,
+    "cache_read_tokens": 16633486,
+    "output_tokens": 47725,
+    "api_call_count": 116
+  },
+  "redaction": {
+    "replacements": 20387,
+    "layers": {
+      "betterleaks": 8,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 2,
+      "entropy": 20385,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

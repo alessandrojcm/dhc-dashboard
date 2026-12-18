@@ -1,0 +1,33 @@
+So some of the menu options when creating workshops (normal workshops not beginners) are not visible on mobile view, can you confirm? Send me a screenshot
+
+---
+
+Yes I was told the  Toggle to postal announcements on email is not appearing you verify that
+
+---
+
+Yup
+
+---
+
+Show me
+
+---
+
+Looks good
+
+---
+
+Commit, Push open PR on stop the ser
+
+---
+
+Merged do but pull
+
+---
+
+I don't see this option when editing a workshop?
+
+---
+
+yes it is in doppler, so push and open a pr
