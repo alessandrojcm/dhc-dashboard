@@ -1,0 +1,92 @@
+name: Web Tests
+
+# Pull requests run this directly; `deploy-master.yml` calls it so that main
+# never deploys a frontend these checks refuse.
+on:
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'packages/api-client/**'
+      - 'apps/phoenix/priv/api/openapi.yaml'
+      - 'tools/oxlint/**'
+      - 'patches/**'
+      - '.oxlintrc.json'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/web-test.yml'
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only a pull request's runs replace each other. On main a cancelled run's
+# changes would be missing from the path filter of the run that replaced it.
+concurrency:
+  group: web-test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, typecheck, test & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      # Built into the bundle, so SvelteKit refuses to start without them.
+      # Nothing here talks to Stripe or to the site.
+      PUBLIC_STRIPE_KEY: pk_test_ci
+      PUBLIC_SITE_URL: http://localhost:5173
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Writes the generated tsconfig the type-aware lint rules read.
+      - name: Generate types
+        run: pnpm --filter @dhc/web exec svelte-kit sync
+
+      - name: Lint
+        run: pnpm --filter @dhc/web --filter @dhc/api-client lint
+
+      - name: Check formatting
+        run: pnpm --filter @dhc/web format:check
+
+      - name: Typecheck
+        run: pnpm --filter @dhc/web check
+
+      # The two projects run apart: started together they race for the same
+      # Wrangler state and fail with SQLITE_BUSY.
+      - name: Unit tests
+        run: pnpm --filter @dhc/web exec vitest run --project unit
+
+      - name: Install Chromium
+        run: pnpm --filter @dhc/web exec playwright install --with-deps chromium
+
+      - name: Browser tests
+        run: pnpm --filter @dhc/web exec vitest run --project browser
+
+      - name: Build
+        run: pnpm --filter @dhc/web build
+
+      - name: Refuse public source maps
+        working-directory: apps/web
+        run: |
+          test -d .cloudflare/public
+          maps=$(find .cloudflare/public -name '*.map')
+          test -z "$maps" || { echo "$maps"; exit 1; }

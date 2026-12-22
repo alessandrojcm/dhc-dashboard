@@ -34,10 +34,17 @@ jobs:
               - 'package.json'
               - 'pnpm-workspace.yaml'
               - 'pnpm-lock.yaml'
+              - 'patches/**'
               - '.github/workflows/deploy-master.yml'
+              - '.github/workflows/web-test.yml'
+
+  checks:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    uses: ./.github/workflows/web-test.yml
 
   deploy:
-    needs: changes
+    needs: [changes, checks]
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     name: Deploy Worker

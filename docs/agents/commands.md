@@ -542,3 +542,9 @@ cd apps/phoenix && mix seed.inventory 30
 ```bash
 mise run ci                 # lint + format-check + type-check + unit tests
 ```
+
+In GitHub Actions, `web-test.yml` runs the frontend checks on pull requests, and
+`deploy-master.yml` calls it before deploying the Worker. It also fails when the
+build leaves a source map in the public assets. Screenshot baselines are macOS
+renderings, so Linux skips only those comparisons. `phx-test.yml` runs the Phoenix
+checks on pull requests and on main, where the Fly deployment does not wait for it.
