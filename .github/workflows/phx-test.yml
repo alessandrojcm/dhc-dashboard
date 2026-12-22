@@ -115,7 +115,7 @@ jobs:
         run: mix reach.check --arch
 
       - name: Structural lint
-        run: mise exec ast-grep@0.51.4 -- mise run ast-lint
+        run: mise run ast-lint
 
       # mise run phx-test wraps `mix test` (the `test` Mix alias adds
       # --no-start so test_helper.exs owns the testcontainers lifecycle).
