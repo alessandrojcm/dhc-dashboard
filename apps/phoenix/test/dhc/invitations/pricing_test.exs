@@ -74,6 +74,107 @@ defmodule Dhc.Invitations.PricingTest do
              Pricing.membership_payment_plan({:coupon, "DHC_STUDENT_TIER", [:monthly]})
   end
 
+  describe "promotion codes" do
+    @now ~U[2026-07-15 12:00:00Z]
+
+    test "a one-off percentage is taken off the first payment only" do
+      stub_promotion("WELCOME", %{"duration" => "once", "percent_off" => 25})
+      stub_previews(fn params -> refute Map.has_key?(params, "discounts[0][promotion_code]") end)
+
+      assert {:ok, pricing} = Pricing.preview_membership("WELCOME", @now)
+      # 1000 monthly + 1000 annual, less 25%.
+      assert pricing.proratedPrice.amount == 1500
+      assert pricing.monthlyFee.amount == 1000
+      assert pricing.discountPercentage == 25
+      assert pricing.coupon == "WELCOME"
+      refute Map.has_key?(pricing, :discountedMonthlyFee)
+    end
+
+    test "a one-off percentage for other products leaves the price alone" do
+      stub_promotion("OTHER", %{
+        "duration" => "once",
+        "percent_off" => 25,
+        "applies_to" => %{"products" => ["prod_other"]}
+      })
+
+      stub_previews(fn _params -> :ok end)
+      assert {:ok, %{proratedPrice: %{amount: 2000}}} = Pricing.preview_membership("OTHER", @now)
+    end
+
+    test "a lasting discount is sent to Stripe and shown on the recurring fees" do
+      stub_promotion("FOREVER", %{"duration" => "forever", "percent_off" => 20})
+
+      stub_previews(
+        fn params -> assert params["discounts[0][promotion_code]"] == "promo_FOREVER" end,
+        %{
+          "amount_due" => 800,
+          "subtotal" => 1000,
+          "total_discount_amounts" => [%{"amount" => 200}]
+        }
+      )
+
+      assert {:ok, pricing} = Pricing.preview_membership("FOREVER", @now)
+      assert pricing.proratedPrice.amount == 1600
+      assert pricing.discountPercentage == 20
+      assert pricing.discountedMonthlyFee.amount == 800
+      assert pricing.discountedAnnualFee.amount == 800
+    end
+
+    test "the migration code costs nothing now and is complimentary to buy" do
+      stub_promotion("DHCDASHBOARD", nil)
+      stub_previews(fn params -> refute Map.has_key?(params, "discounts[0][promotion_code]") end)
+
+      assert {:ok, %{proratedPrice: %{amount: 0}, discountPercentage: 100}} =
+               Pricing.preview_membership("DHCDASHBOARD", @now)
+
+      assert {:ok, %{migration?: true, requirement: :complimentary}} =
+               Pricing.membership_payment_plan("DHCDASHBOARD")
+    end
+
+    test "unknown codes and fixed amounts off forever are refused" do
+      stub_membership_prices()
+
+      StripeHTTPStub.stub(
+        "GET",
+        "/v1/promotion_codes",
+        &StripeHTTPStub.json(&1, %{"object" => "list", "data" => []})
+      )
+
+      assert {:error, :invalid_promotion_code} = Pricing.preview_membership("NOPE", @now)
+
+      stub_promotion("FIXED", %{"duration" => "forever", "amount_off" => 500})
+      assert {:error, :forever_amount_coupon} = Pricing.preview_membership("FIXED", @now)
+    end
+  end
+
+  defp stub_promotion(code, coupon) do
+    stub_membership_prices()
+
+    StripeHTTPStub.stub("GET", "/v1/promotion_codes", fn conn ->
+      assert StripeHTTPStub.query(conn)["code"] == code
+
+      StripeHTTPStub.json(conn, %{
+        "object" => "list",
+        "data" => [%{"id" => "promo_#{code}", "promotion" => %{"coupon" => "coupon_#{code}"}}]
+      })
+    end)
+
+    if coupon,
+      do:
+        StripeHTTPStub.stub(
+          "GET",
+          "/v1/coupons/coupon_#{code}",
+          &StripeHTTPStub.json(&1, coupon)
+        )
+  end
+
+  defp stub_previews(check, invoice \\ %{"amount_due" => 1000, "subtotal" => 1000}) do
+    StripeHTTPStub.stub("POST", "/v1/invoices/create_preview", fn conn ->
+      check.(StripeHTTPStub.form(conn))
+      StripeHTTPStub.json(conn, invoice)
+    end)
+  end
+
   defp stub_membership_prices do
     # The monthly and annual membership prices are resolved by lookup key
     # before any tier coupon is retrieved.

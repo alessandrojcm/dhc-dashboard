@@ -5,7 +5,7 @@ defmodule Dhc.Resend.ReceivingDownloadTest do
   follows redirects, and refuses everything else without a request.
   """
 
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias Dhc.Resend.Receiving
   alias Dhc.Resend.Receiving.DownloadUrl

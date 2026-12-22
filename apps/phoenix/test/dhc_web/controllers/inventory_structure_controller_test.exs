@@ -20,15 +20,12 @@ defmodule DhcWeb.InventoryStructureControllerTest do
   @read_roles ~w(member quartermaster admin president)
 
   setup do
-    original =
-      OpenApiVerifier.install(
-        actor_id: @actor_id,
-        roles: ~w(quartermaster admin president member)
-      )
+    OpenApiVerifier.install(
+      actor_id: @actor_id,
+      roles: ~w(quartermaster admin president member)
+    )
 
     insert_principal!(@actor_id, "inv-structure-actor@example.com")
-
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
 
     :ok
   end

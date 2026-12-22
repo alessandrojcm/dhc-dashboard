@@ -29,23 +29,8 @@ defmodule Dhc.Membership.ReactivationIntegrationTest do
   # Valid-checksum German IBAN accepted by Stripe test mode for sepa_debit.
   @test_iban "DE89370400440532013000"
 
-  defmodule AdminVerifier do
-    def verify("admin-token") do
-      {:ok,
-       %{
-         sub: Ecto.UUID.generate(),
-         email: "admin@example.com",
-         roles: ["admin"],
-         raw: %{}
-       }}
-    end
-
-    def verify(_token), do: {:error, :invalid_token}
-  end
-
   setup do
-    original_verifier = Application.get_env(:dhc, :auth_verifier)
-    Application.put_env(:dhc, :auth_verifier, AdminVerifier)
+    DhcWeb.OpenApiVerifier.install(roles: ["admin"])
 
     original_req_options = Application.get_env(:dhc, :stripe_req_options)
     original_key = Application.get_env(:dhc, :stripe_secret_key)
@@ -67,7 +52,6 @@ defmodule Dhc.Membership.ReactivationIntegrationTest do
     Application.put_env(:dhc, :stripe_secret_key, stripe_secret_key)
 
     on_exit(fn ->
-      Application.put_env(:dhc, :auth_verifier, original_verifier)
       Application.put_env(:dhc, :stripe_req_options, original_req_options)
       Application.put_env(:dhc, :stripe_secret_key, original_key)
     end)

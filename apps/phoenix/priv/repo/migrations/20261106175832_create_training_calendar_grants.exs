@@ -10,6 +10,8 @@ defmodule Dhc.Repo.Migrations.CreateTrainingCalendarGrants do
       add :rule_id, :text
       add :etag, :text
 
+      # Shipped with `inserted_at`, which its schema reads.
+      # ast-grep-ignore: elixir-timestamps-missing-created-at
       timestamps(type: :utc_datetime_usec)
     end
 

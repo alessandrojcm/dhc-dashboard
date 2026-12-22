@@ -219,14 +219,14 @@ defmodule Dhc.Membership.ReactivationTest do
       prefix = "membership-reactivate:#{@member_id}:#{Date.to_iso8601(Date.utc_today())}"
 
       assert first_keys == [
-               "#{prefix}:prorated_now:subscription-monthly",
-               "#{prefix}:prorated_now:payment-intent-pi_monthly",
+               "#{prefix}:subscription-monthly",
+               "#{prefix}:payment-intent-pi_monthly",
                "#{prefix}:prorated_now:subscription-annual",
-               "#{prefix}:prorated_now:payment-intent-pi_annual"
+               "#{prefix}:payment-intent-pi_annual"
              ]
     end
 
-    test "scopes keys by annual fee mode" do
+    test "switching annual fee mode changes only the annual subscription's key" do
       test_pid = self()
 
       stub_subscriptions(fn kind, _params, conn ->
@@ -242,7 +242,24 @@ defmodule Dhc.Membership.ReactivationTest do
 
       assert {:ok, _result} = activate(annual_fee_mode: :deferred_next_year)
 
-      assert Enum.all?(drain_keys(), &String.contains?(&1, ":deferred_next_year:"))
+      deferred = drain_keys()
+
+      StripeHTTPStub.stub(
+        "POST",
+        "/v1/payment_intents/pi_annual/confirm",
+        &confirm_ok(&1, test_pid)
+      )
+
+      assert {:ok, _result} = activate(annual_fee_mode: :prorated_now)
+      prorated = drain_keys()
+
+      # A retry that switches modes after the annual step failed must replay
+      # the monthly subscription, not buy a second one.
+      assert key_ending(deferred, "subscription-monthly") ==
+               key_ending(prorated, "subscription-monthly")
+
+      refute key_ending(deferred, "subscription-annual") ==
+               key_ending(prorated, "subscription-annual")
     end
   end
 
@@ -492,6 +509,8 @@ defmodule Dhc.Membership.ReactivationTest do
       0 -> Enum.reverse(steps)
     end
   end
+
+  defp key_ending(keys, suffix), do: Enum.find(keys, &String.ends_with?(&1, suffix))
 
   defp drain_keys(keys \\ []) do
     receive do

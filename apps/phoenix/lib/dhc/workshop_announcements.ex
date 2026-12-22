@@ -66,7 +66,9 @@ defmodule Dhc.WorkshopAnnouncements do
       from ca in "club_activities",
         where: ca.id == ^Ecto.UUID.dump!(workshop_id),
         select: %{
-          id: ca.id,
+          # A schemaless `id` loads as a raw 16-byte binary, which cannot be
+          # encoded into the Discord job's JSON args.
+          id: type(ca.id, Ecto.UUID),
           title: ca.title,
           location: ca.location,
           start_date: ca.start_date,

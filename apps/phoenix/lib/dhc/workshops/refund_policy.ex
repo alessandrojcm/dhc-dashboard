@@ -53,6 +53,28 @@ defmodule Dhc.Workshops.RefundPolicy do
     end
   end
 
+  @typedoc """
+  `requested_refund/2` as a value a screen can render, with the end of the
+  refund window (`nil` when the Workshop has none).
+  """
+  @type eligibility :: %{
+          eligible: boolean(),
+          reason: reason() | nil,
+          deadline: DateTime.t() | nil
+        }
+
+  @doc "The advisory answer a list shows beside a Registration."
+  @spec eligibility(facts(), DateTime.t()) :: eligibility()
+  def eligibility(%{workshop: workshop} = facts, now) do
+    reason =
+      case requested_refund(facts, now) do
+        :ok -> nil
+        {:error, reason} -> reason
+      end
+
+    %{eligible: is_nil(reason), reason: reason, deadline: deadline(workshop)}
+  end
+
   @doc """
   Whether the club may refund the Registration because it cancelled the
   Workshop: refund deadlines and paid-status rules do not apply, only the
@@ -74,12 +96,19 @@ defmodule Dhc.Workshops.RefundPolicy do
 
   @doc "Whether the member's own refund window has closed."
   @spec deadline_passed?(Workshop.t(), DateTime.t()) :: boolean()
-  def deadline_passed?(%Workshop{refund_days: nil}, _now), do: false
-
-  def deadline_passed?(%Workshop{start_date: start_date, refund_days: refund_days}, now) do
-    deadline = DateTime.add(start_date, -refund_days, :day)
-    DateTime.compare(now, deadline) == :gt
+  def deadline_passed?(%Workshop{} = workshop, now) do
+    case deadline(workshop) do
+      nil -> false
+      deadline -> DateTime.compare(now, deadline) == :gt
+    end
   end
+
+  @doc "The last instant a Refund may be requested, or `nil` without a window."
+  @spec deadline(Workshop.t()) :: DateTime.t() | nil
+  def deadline(%Workshop{refund_days: nil}), do: nil
+
+  def deadline(%Workshop{start_date: start_date, refund_days: refund_days}),
+    do: DateTime.add(start_date, -refund_days, :day)
 
   defp paid?(%Registration{amount_paid: amount}), do: is_integer(amount) and amount > 0
 end

@@ -15,17 +15,14 @@ defmodule DhcWeb.WaitlistControllerTest do
   @waitlist_managers ~w(admin president committee_coordinator beginners_coordinator)
 
   setup do
-    original =
-      OpenApiVerifier.install(
-        generate_sub: true,
-        roles: @waitlist_admin_roles,
-        role_email: "admin@example.com",
-        tokens: %{
-          "member-token" => %{email: "member@example.com", roles: ["member"]}
-        }
-      )
-
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(
+      generate_sub: true,
+      roles: @waitlist_admin_roles,
+      role_email: "admin@example.com",
+      tokens: %{
+        "member-token" => %{email: "member@example.com", roles: ["member"]}
+      }
+    )
   end
 
   describe "contract" do

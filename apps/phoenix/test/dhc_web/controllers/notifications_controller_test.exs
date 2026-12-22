@@ -1,5 +1,5 @@
 defmodule DhcWeb.NotificationsControllerTest do
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   alias Dhc.Notifications.Notification
   alias Dhc.Repo
@@ -12,15 +12,12 @@ defmodule DhcWeb.NotificationsControllerTest do
     Dhc.AuthFixtures.principal_fixture(%{id: @user_id})
     Dhc.AuthFixtures.principal_fixture(%{id: @other_user_id})
 
-    original =
-      OpenApiVerifier.install(
-        tokens: %{
-          "user-token" => %{sub: @user_id, email: "user@example.com", roles: []},
-          "other-user-token" => %{sub: @other_user_id, email: "other@example.com", roles: []}
-        }
-      )
-
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(
+      tokens: %{
+        "user-token" => %{sub: @user_id, email: "user@example.com", roles: []},
+        "other-user-token" => %{sub: @other_user_id, email: "other@example.com", roles: []}
+      }
+    )
   end
 
   describe "list" do
@@ -211,6 +208,9 @@ defmodule DhcWeb.NotificationsControllerTest do
 
     created_at =
       Keyword.get(attrs, :created_at, DateTime.add(now, Keyword.get(attrs, :seconds, 0), :second))
+
+    {microsecond, _precision} = created_at.microsecond
+    created_at = %{created_at | microsecond: {microsecond, 6}}
 
     read_at = if Keyword.get(attrs, :read?, false), do: DateTime.add(created_at, 1, :second)
 

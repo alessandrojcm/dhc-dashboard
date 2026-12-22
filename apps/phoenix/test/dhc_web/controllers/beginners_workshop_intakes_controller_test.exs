@@ -7,7 +7,7 @@ defmodule DhcWeb.BeginnersWorkshopIntakesControllerTest do
   `unpaidAfterWindow` Needs attention list. Responses are checked against
   the OpenAPI contract by `DhcWeb.OpenApiVerifier`.
   """
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   import Ecto.Query
 
@@ -35,8 +35,7 @@ defmodule DhcWeb.BeginnersWorkshopIntakesControllerTest do
         {role, member.principal_id}
       end)
 
-    original = OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
 
     {workshop, [{contacted, _}, {paid, _}]} =
       BeginnersWorkshopFixtures.contacted_fixture(role_subs["beginners_coordinator"], 2)

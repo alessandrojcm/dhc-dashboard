@@ -4,8 +4,6 @@ defmodule DhcWeb.Plugs.RequireSessionTest do
   import Dhc.AuthFixtures
   alias Dhc.Repo
 
-  import Ecto.Query
-
   @session_cookie "_dhc_session"
 
   # The 403 case needs a role-restricted route through the RequireSession

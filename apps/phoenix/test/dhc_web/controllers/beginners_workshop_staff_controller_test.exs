@@ -5,7 +5,7 @@ defmodule DhcWeb.BeginnersWorkshopStaffControllerTest do
   slice ("My Beginners' Workshops") and the `beginnersWorkshopDoor` slice,
   including the door view's concealment from anyone not on the Staff.
   """
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   import Dhc.BeginnersWorkshopFixtures
 
@@ -33,8 +33,7 @@ defmodule DhcWeb.BeginnersWorkshopStaffControllerTest do
         {"#{name}-session", %{sub: id, email: "#{name}@example.com", roles: roles}}
       end)
 
-    original = OpenApiVerifier.install(tokens: tokens)
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(tokens: tokens)
 
     # Far enough ahead that the wall clock the HTTP path uses never reaches it.
     date = Date.add(Date.utc_today(), 30)

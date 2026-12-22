@@ -7,7 +7,7 @@ defmodule DhcWeb.BeginnersWorkshopCarriedFeeRefundsControllerTest do
   refusals and capability gates. Stripe is stubbed at the HTTP seam; the
   HTTP path runs on the wall clock, so workshops are dated relative to today.
   """
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   import Dhc.BeginnersWorkshopFixtures
   import Ecto.Query
@@ -33,8 +33,7 @@ defmodule DhcWeb.BeginnersWorkshopCarriedFeeRefundsControllerTest do
         {role, member.principal_id}
       end)
 
-    original = OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
 
     coordinator = role_subs["beginners_coordinator"]
     date = Date.add(ClubCalendar.today(), 40)

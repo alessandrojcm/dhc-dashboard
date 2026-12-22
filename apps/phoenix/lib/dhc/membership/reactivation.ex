@@ -47,9 +47,12 @@ defmodule Dhc.Membership.Reactivation do
   Retries are idempotent: every mutating call carries an idempotency key
   derived from member id + requested start date (+ call suffix), so a replay
   returns Stripe's stored response instead of duplicating subscriptions. The
-  annual fee mode is part of that namespace (ALE-253): switching modes must
-  reach Stripe as fresh requests rather than replaying the other mode's
-  stored responses.
+  annual subscription's key also names the annual fee mode (ALE-253), because
+  its request differs by mode; the monthly key does not, so switching modes
+  after a partial failure replays the monthly subscription instead of buying
+  another. `Dhc.Membership`'s guard passes subscriptions a replay cannot reach
+  (another mode's annual, or one older than Stripe keeps its keys) as
+  `existing_subscriptions`.
 
   This module deliberately mirrors `Dhc.Invitations.StripePayment`'s proven
   form-encoding and outcome vocabulary while staying independent of the
@@ -608,8 +611,8 @@ defmodule Dhc.Membership.Reactivation do
 
   defp create_subscription(kind, customer_id, payment_method_id, price_id, start_date, attrs) do
     # NOTE: the operator principal id is deliberately NOT part of this
-    # request. Idempotency keys are scoped to member + start date + annual
-    # fee mode (ALE-251, ALE-253), and Stripe rejects key reuse with a
+    # request. Idempotency keys are scoped to member + start date (ALE-251),
+    # plus the fee mode for the annual, and Stripe rejects key reuse with a
     # modified body — including the operator would turn every retry from a
     # different session into a spurious 400.
     form =
@@ -624,7 +627,7 @@ defmodule Dhc.Membership.Reactivation do
       |> add_billing_anchor(kind, start_date, annual_fee_mode(attrs))
 
     case Operations.post_subscriptions(Map.new(form),
-           idempotency_key: idempotency_key(attrs, "subscription-#{kind}")
+           idempotency_key: subscription_key(kind, attrs)
          ) do
       {:ok, subscription} ->
         {:ok, subscription}
@@ -767,12 +770,17 @@ defmodule Dhc.Membership.Reactivation do
     date |> DateTime.new!(~T[00:00:00], "Etc/UTC") |> DateTime.to_unix()
   end
 
-  # Mode-scoped (ALE-253): the same member + start date under a different
-  # annual fee mode must produce different keys, so switching modes reaches
-  # Stripe as fresh requests instead of replaying the other mode's stored
-  # responses.
+  # Only the annual subscription depends on the annual fee mode (ALE-253), so
+  # only its key carries it: switching modes sends a fresh annual request. The
+  # monthly request is the same in both modes and must keep one key, or a retry
+  # that switches modes after the annual step failed buys a second monthly.
+  defp subscription_key(:annual, attrs),
+    do: idempotency_key(attrs, "#{annual_fee_mode(attrs)}:subscription-annual")
+
+  defp subscription_key(:monthly, attrs), do: idempotency_key(attrs, "subscription-monthly")
+
   defp idempotency_key(attrs, suffix) do
-    "membership-reactivate:#{Map.fetch!(attrs, :member_id)}:#{Date.to_iso8601(Map.fetch!(attrs, :start_date))}:#{annual_fee_mode(attrs)}:#{suffix}"
+    "membership-reactivate:#{Map.fetch!(attrs, :member_id)}:#{Date.to_iso8601(Map.fetch!(attrs, :start_date))}:#{suffix}"
   end
 
   defp annual_fee_mode(attrs), do: Map.get(attrs, :annual_fee_mode, :prorated_now)

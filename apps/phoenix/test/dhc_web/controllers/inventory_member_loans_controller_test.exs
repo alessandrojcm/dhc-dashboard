@@ -14,7 +14,7 @@ defmodule DhcWeb.InventoryMemberLoansControllerTest do
   transitions are ALE-286 and appear here as SQL fixtures.
   """
 
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
   use Oban.Testing, repo: Dhc.Repo
 
   alias Dhc.Inventory
@@ -26,15 +26,12 @@ defmodule DhcWeb.InventoryMemberLoansControllerTest do
   @actor_id "44444444-4444-4444-4444-444444444444"
 
   setup do
-    original =
-      OpenApiVerifier.install(
-        actor_id: @actor_id,
-        roles: ~w(member quartermaster admin president)
-      )
+    OpenApiVerifier.install(
+      actor_id: @actor_id,
+      roles: ~w(member quartermaster admin president)
+    )
 
     {:ok, _} = Dhc.Auth.register_principal_with_id(@actor_id, %{email: "loans@example.com"})
-
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
 
     :ok
   end

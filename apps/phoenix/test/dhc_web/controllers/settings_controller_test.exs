@@ -1,5 +1,5 @@
 defmodule DhcWeb.SettingsControllerTest do
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   alias Dhc.Repo
 
@@ -8,17 +8,14 @@ defmodule DhcWeb.SettingsControllerTest do
   @settings_admin_roles ~w(president committee_coordinator admin)
 
   setup do
-    original =
-      OpenApiVerifier.install(
-        generate_sub: true,
-        roles: @settings_admin_roles,
-        role_email: "admin@example.com",
-        tokens: %{
-          "member-token" => %{email: "member@example.com", roles: ["member"]}
-        }
-      )
-
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(
+      generate_sub: true,
+      roles: @settings_admin_roles,
+      role_email: "admin@example.com",
+      tokens: %{
+        "member-token" => %{email: "member@example.com", roles: ["member"]}
+      }
+    )
   end
 
   describe "index" do

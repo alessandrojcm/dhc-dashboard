@@ -1,5 +1,5 @@
 defmodule DhcWeb.MemberAnnouncementsControllerTest do
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
   use Oban.Testing, repo: Dhc.Repo
 
   alias Dhc.MemberAnnouncements.Workers.DeliveryWorker
@@ -20,8 +20,7 @@ defmodule DhcWeb.MemberAnnouncementsControllerTest do
       MemberFixtures.member_fixture(principal_id: id, is_active: true)
     end
 
-    original = OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
     :ok
   end
 

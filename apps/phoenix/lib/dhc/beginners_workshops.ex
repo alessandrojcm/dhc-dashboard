@@ -121,7 +121,10 @@ defmodule Dhc.BeginnersWorkshops do
   """
   @spec calendar_source_ids(DateTime.t()) :: [binary()]
   def calendar_source_ids(%DateTime{} = now) do
-    BeginnersWorkshop
+    # A coarse SQL bound; `current?/2` judges the exact Dublin instants.
+    earliest = now |> DateTime.to_date() |> Date.add(-1)
+
+    from(w in BeginnersWorkshop, where: w.status == "cancelled" or w.date >= ^earliest)
     |> Repo.all()
     |> Enum.filter(&CalendarProjection.current?(&1, now))
     |> Enum.map(& &1.id)

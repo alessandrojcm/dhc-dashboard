@@ -14,7 +14,7 @@ defmodule DhcWeb.InventoryCatalogControllerTest do
   `Dhc.Inventory.ItemQueryTest`, and `Dhc.Inventory.AvailabilityCommandsTest`.
   """
 
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
   use Oban.Testing, repo: Dhc.Repo
 
   alias Dhc.Inventory
@@ -27,15 +27,12 @@ defmodule DhcWeb.InventoryCatalogControllerTest do
   @actor_id "33333333-3333-3333-3333-333333333333"
 
   setup do
-    original =
-      OpenApiVerifier.install(
-        actor_id: @actor_id,
-        roles: ~w(member quartermaster admin president)
-      )
+    OpenApiVerifier.install(
+      actor_id: @actor_id,
+      roles: ~w(member quartermaster admin president)
+    )
 
     {:ok, _} = Dhc.Auth.register_principal_with_id(@actor_id, %{email: "catalog@example.com"})
-
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
 
     :ok
   end

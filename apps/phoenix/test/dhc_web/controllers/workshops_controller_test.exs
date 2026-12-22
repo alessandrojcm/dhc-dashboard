@@ -27,13 +27,12 @@ defmodule DhcWeb.WorkshopsControllerTest do
   @rejected_roles ~w(beginners_coordinator member committee_coordinator coach treasurer)
 
   setup do
-    original =
-      OpenApiVerifier.install(
-        actor_id: @coordinator_user_id,
-        roles:
-          ~w(workshop_coordinator president admin beginners_coordinator member committee_coordinator coach treasurer),
-        role_subs: %{"member" => @member_user_id}
-      )
+    OpenApiVerifier.install(
+      actor_id: @coordinator_user_id,
+      roles:
+        ~w(workshop_coordinator president admin beginners_coordinator member committee_coordinator coach treasurer),
+      role_subs: %{"member" => @member_user_id}
+    )
 
     Req.Test.stub(Dhc.Stripe, WorkshopStripeClient)
     insert_auth_user_and_profile(@member_user_id, "Current", "Member", "cus_own")
@@ -41,7 +40,6 @@ defmodule DhcWeb.WorkshopsControllerTest do
     insert_auth_user_and_profile(@coordinator_user_id, "Workshop", "Coordinator")
 
     on_exit(fn ->
-      OpenApiVerifier.restore(original)
       Application.delete_env(:dhc, :workshop_stripe_create_response)
       Application.delete_env(:dhc, :workshop_stripe_retrieve_response)
       Application.delete_env(:dhc, :workshop_stripe_refund_response)
@@ -383,8 +381,16 @@ defmodule DhcWeb.WorkshopsControllerTest do
 
       assert payload["currentUserRegistration"] == %{
                "id" => current_registration.id,
-               "status" => "confirmed"
+               "status" => "confirmed",
+               "refundEligibility" => payload["currentUserRegistration"]["refundEligibility"]
              }
+
+      assert %{
+               "eligible" => false,
+               "reason" => "deadline_passed",
+               "deadline" => "2025-12-29T12:00:00Z"
+             } =
+               payload["currentUserRegistration"]["refundEligibility"]
     end
 
     test "returns authoritative capacity projections for member workshops", %{conn: conn} do
@@ -1094,7 +1100,7 @@ defmodule DhcWeb.WorkshopsControllerTest do
   # ── Attendees RBAC ────────────────────────────────────────────────────
 
   describe "attendees — RBAC" do
-    test "allows workshop_coordinator, president, and admin", %{conn: conn} do
+    test "allows workshop_coordinator, president, and admin" do
       workshop = WorkshopFixtures.workshop_fixture()
 
       for role <- @allowed_roles do

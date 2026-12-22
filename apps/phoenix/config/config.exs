@@ -115,6 +115,9 @@ config :dhc, Dhc.BeginnersWorkshops.IntakeReplies.ReplyActions,
 config :dhc, Oban,
   repo: Dhc.Repo,
   prefix: "public",
+  # The default notifier LISTENs on a session, which production's
+  # transaction-mode pooler does not keep. Distributed Erlang needs neither.
+  notifier: Oban.Notifiers.PG,
   # Queue concurrency is a ceiling on jobs running at once per node (here 38),
   # and every job draws from the same Ecto pool as HTTP requests and Oban's own
   # notifier/plugins (POOL_SIZE, 10 in fly.toml). Jobs only hold a connection

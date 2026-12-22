@@ -75,7 +75,6 @@ defmodule Dhc.NotificationsTest do
   describe "create/2 broadcast failure" do
     test "preserves the committed row and successful :ok result, and logs the failure" do
       # Deterministic broadcast failure through the injectable boundary
-      # (mirrors the :auth_verifier substitution used by HTTP auth tests).
       Application.put_env(:dhc, :notification_broadcaster, __MODULE__.FailingBroadcaster)
 
       logs =
@@ -112,6 +111,29 @@ defmodule Dhc.NotificationsTest do
       assert_received %Phoenix.Socket.Broadcast{event: "notification_created", payload: %{}}
       refute_received %Phoenix.Socket.Broadcast{event: "notification_created"}
     end
+  end
+
+  test "pages through notifications created within one second without skipping any" do
+    base = ~U[2026-01-01 12:00:00.000000Z]
+
+    for n <- 1..12 do
+      Repo.insert!(%Notification{
+        principal_id: @user_id,
+        body: "n#{n}",
+        created_at: DateTime.add(base, n * 50, :millisecond)
+      })
+    end
+
+    assert {:ok, first} = Notifications.list_for_user(@user_id, %{"limit" => "10"})
+
+    assert {:ok, second} =
+             Notifications.list_for_user(@user_id, %{
+               "limit" => "10",
+               "cursor" => first.next_cursor
+             })
+
+    assert Enum.map(first.notifications ++ second.notifications, & &1.body) ==
+             for(n <- 12..1//-1, do: "n#{n}")
   end
 
   describe "mark_read/2 timestamps" do

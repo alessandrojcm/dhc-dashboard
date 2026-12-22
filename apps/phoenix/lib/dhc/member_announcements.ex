@@ -109,8 +109,20 @@ defmodule Dhc.MemberAnnouncements do
       on: up.principal_id == a.sent_by_principal_id,
       order_by: [desc: a.created_at, desc: a.id],
       limit: ^limit,
+      # The rendered email and the frozen recipient list stay in the database:
+      # the history shows neither, and together they dwarf the row.
       select: %{
-        announcement: a,
+        announcement:
+          struct(a, [
+            :id,
+            :subject,
+            :include_inactive,
+            :recipient_count,
+            :status,
+            :failure_reason,
+            :sent_at,
+            :created_at
+          ]),
         sent_by_name: fragment("NULLIF(TRIM(CONCAT(?, ' ', ?)), '')", up.first_name, up.last_name)
       }
     )

@@ -1,5 +1,5 @@
 defmodule Dhc.TrainingAnnouncements.LifecycleTest do
-  use Dhc.DataCase, async: false
+  use Dhc.DataCase, async: true
   use Oban.Testing, repo: Dhc.Repo
 
   alias Dhc.ClubCalendar.Holiday

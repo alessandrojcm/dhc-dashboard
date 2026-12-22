@@ -10,7 +10,7 @@ defmodule DhcWeb.InventoryCategoriesControllerTest do
   semantics. The underlying domain logic is covered by `Dhc.InventoryTest`.
   """
 
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   import Ecto.Query
 
@@ -24,13 +24,10 @@ defmodule DhcWeb.InventoryCategoriesControllerTest do
   @read_roles ~w(member quartermaster admin president)
 
   setup do
-    original =
-      OpenApiVerifier.install(
-        generate_sub: true,
-        roles: ~w(quartermaster admin president member)
-      )
-
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(
+      generate_sub: true,
+      roles: ~w(quartermaster admin president member)
+    )
   end
 
   defp auth_conn(conn, role), do: put_req_header(conn, "authorization", "Bearer #{role}-token")

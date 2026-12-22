@@ -5,7 +5,7 @@ defmodule DhcWeb.BeginnersWorkshopRefundsControllerTest do
   refusal's status and code, and the console's refund status and
   `failedRefunds`.
   """
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   import Ecto.Query
 
@@ -31,8 +31,7 @@ defmodule DhcWeb.BeginnersWorkshopRefundsControllerTest do
         {role, member.principal_id}
       end)
 
-    original = OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
 
     {workshop, [{intake, token}]} =
       BeginnersWorkshopFixtures.contacted_fixture(role_subs["beginners_coordinator"], 1)

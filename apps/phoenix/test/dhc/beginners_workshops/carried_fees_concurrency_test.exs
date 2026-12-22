@@ -121,7 +121,7 @@ defmodule Dhc.BeginnersWorkshops.CarriedFeesConcurrencyTest do
           |> BeginnersWorkshop.schedule_changeset()
           |> Repo.insert!()
 
-        [holder, payer] = people = waiting_people_fixture(2)
+        [holder, _payer] = people = waiting_people_fixture(2)
 
         fee =
           Repo.insert!(%CarriedFee{

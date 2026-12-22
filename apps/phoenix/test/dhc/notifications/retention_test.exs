@@ -53,6 +53,8 @@ defmodule Dhc.Notifications.RetentionTest do
   end
 
   defp insert!(principal, created_at, opts \\ []) do
+    {microsecond, _precision} = created_at.microsecond
+    created_at = %{created_at | microsecond: {microsecond, 6}}
     read_at = if opts[:read], do: created_at
 
     %{id: id} =

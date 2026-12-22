@@ -5,7 +5,7 @@ defmodule DhcWeb.BeginnersWorkshopReportControllerTest do
   carrying exactly its schema's required keys. The figures themselves are
   `Dhc.BeginnersWorkshops.ReportTest`'s.
   """
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   import Dhc.BeginnersWorkshopFixtures
 
@@ -27,8 +27,7 @@ defmodule DhcWeb.BeginnersWorkshopReportControllerTest do
         {role, member.principal_id}
       end)
 
-    original = OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
 
     coordinator = role_subs["beginners_coordinator"]
     {workshop, [{intake, _token} | _]} = contacted_fixture(coordinator, 2)

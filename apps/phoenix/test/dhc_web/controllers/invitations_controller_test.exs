@@ -11,7 +11,6 @@ defmodule DhcWeb.InvitationsControllerTest do
 
   setup do
     original = %{
-      auth_verifier: Application.get_env(:dhc, :auth_verifier),
       onboarding_stripe_adapter: Application.get_env(:dhc, :onboarding_stripe_adapter),
       onboarding_stripe_customer_result:
         Application.get_env(:dhc, :onboarding_stripe_customer_result),
@@ -34,9 +33,7 @@ defmodule DhcWeb.InvitationsControllerTest do
     Application.put_env(:dhc, :onboarding_test_pid, self())
 
     on_exit(fn ->
-      OpenApiVerifier.restore(original.auth_verifier)
-
-      Enum.each(Map.delete(original, :auth_verifier), fn
+      Enum.each(original, fn
         {key, nil} -> Application.delete_env(:dhc, key)
         {key, value} -> Application.put_env(:dhc, key, value)
       end)

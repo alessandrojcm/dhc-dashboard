@@ -23,16 +23,14 @@ defmodule DhcWeb.NotificationsPushControllerTest do
 
     original_vapid = Application.get_env(:web_push_ex, :vapid)
 
-    original_verifier =
-      OpenApiVerifier.install(
-        tokens: %{
-          "user-token" => %{sub: @user_id, email: "u@example.com", roles: []},
-          "other-user-token" => %{sub: @other_user_id, email: "o@example.com", roles: []}
-        }
-      )
+    OpenApiVerifier.install(
+      tokens: %{
+        "user-token" => %{sub: @user_id, email: "u@example.com", roles: []},
+        "other-user-token" => %{sub: @other_user_id, email: "o@example.com", roles: []}
+      }
+    )
 
     on_exit(fn ->
-      OpenApiVerifier.restore(original_verifier)
       Application.put_env(:web_push_ex, :vapid, original_vapid)
     end)
 

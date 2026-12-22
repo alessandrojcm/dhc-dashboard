@@ -15,9 +15,8 @@ defmodule Dhc.Notifications.Broadcaster do
     * payload — `%{}` (empty; clients refetch authoritative state over HTTP)
 
   The broadcaster is resolved at runtime through `Application.get_env/3` so
-  tests can substitute a deterministic boundary (mirroring the
-  `:auth_verifier` substitution used by HTTP auth tests) without monkey
-  patching. The default implementation here calls `Phoenix.PubSub.broadcast/3`
+  tests can substitute a deterministic boundary without monkey patching. The
+  default implementation here calls `Phoenix.PubSub.broadcast/3`
   against the configured `Dhc.PubSub` server.
   """
 

@@ -15,6 +15,7 @@ defmodule Dhc.WorkshopCalendar.Event do
     field :create_requested, :boolean, default: false
     field :acknowledged, :map
     field :removal_completed, :boolean, default: false
+    field :settled_revision, :integer
     field :lease_token, :binary_id
     field :lease_until, :utc_datetime_usec
     field :attempts, :integer, default: 0
