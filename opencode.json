@@ -27,18 +27,5 @@
         "url": "https://api.mobbin.com/mcp"
       }
     }
-  },
-  "permissions": [
-    { "action": "sentry_*", "resource": "*", "effect": "deny" }
-  ],
-  "agents": {
-    "triaging": {
-      "description": "Triage Sentry production issues using the build agent workflow with Sentry MCP tools enabled.",
-      "mode": "primary",
-      "system": "Inherit and follow the same build-task implementation prompt and project instructions as the build agent. You are additionally responsible for triaging Sentry production issues: inspect Sentry issues, events, traces, breadcrumbs, and Seer analysis when relevant; summarize impact, root cause, and recommended code fixes; and only make code changes when the user asks for implementation.",
-      "permissions": [
-        { "action": "sentry_*", "resource": "*", "effect": "allow" }
-      ]
-    }
   }
 }
