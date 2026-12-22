@@ -78,11 +78,9 @@ function setup(
 	queryClient.setQueryData(firstPageKey, page(firstPage));
 	const notify = { success: vi.fn(), error: vi.fn() };
 	const listEntries = vi.fn(async () => page(firstPage));
-	const updateEntry = vi.fn(
-		async (): Promise<WaitlistUpdateEntryResponse> => ({
-			data: entry("updated"),
-		}),
-	);
+	const updateEntry = vi.fn(async (): Promise<WaitlistUpdateEntryResponse> => ({
+		data: entry("updated"),
+	}));
 	// Reassigned by `navigate`, so the URL-backed request reacts like a page.
 	let url = $state(new URL(deps.url?.() ?? BASE));
 	const navigate = vi.fn((href: string) => {

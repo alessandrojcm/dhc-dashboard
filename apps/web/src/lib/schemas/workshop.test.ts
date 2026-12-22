@@ -2,6 +2,8 @@ import * as v from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	BaseWorkshopSchema,
+	CreateWorkshopRemoteSchema,
+	UpdateWorkshopRemoteSchema,
 	movesOntoDublinToday,
 	startsDublinToday,
 } from "#lib/schemas/workshop.js";
@@ -133,5 +135,79 @@ describe("BaseWorkshopSchema's today check", () => {
 		expect(
 			v.safeParse(BaseWorkshopSchema, workshop("2026-07-14T20:00:00Z")).success,
 		).toBe(true);
+	});
+});
+
+describe("the workshop form schemas", () => {
+	const form = {
+		title: "Longsword basics",
+		location: "Main hall",
+		workshop_date: "2026-10-20T17:30:00.000Z",
+		workshop_end_date: "2026-10-20T19:30:00.000Z",
+		max_capacity: 12,
+		price_member: 10,
+	};
+	type FormInput = Partial<typeof form> & {
+		price_member?: number;
+		price_non_member?: number;
+		is_public?: "true";
+	};
+	type Schema =
+		| typeof CreateWorkshopRemoteSchema
+		| typeof UpdateWorkshopRemoteSchema;
+	const issues = (schema: Schema, input: FormInput) =>
+		(v.safeParse(schema, input).issues ?? []).map((issue) => [
+			v.getDotPath(issue),
+			issue.message,
+		]);
+	const member = ["price_member", "Enter a member price above €0"];
+	const nonMember = ["price_non_member", "Enter a non-member price above €0"];
+
+	describe.each([
+		["create", CreateWorkshopRemoteSchema],
+		["edit", UpdateWorkshopRemoteSchema],
+	])("%s", (_name, schema) => {
+		it("accepts a members-only workshop with only a member price", () => {
+			expect(issues(schema, form)).toEqual([]);
+		});
+
+		it.each([0, -1, undefined])("refuses a member price of %s", (price) => {
+			expect(issues(schema, { ...form, price_member: price })).toEqual([
+				member,
+			]);
+		});
+
+		it.each([0, undefined])(
+			"refuses a public workshop with a non-member price of %s",
+			(price) => {
+				expect(
+					issues(schema, {
+						...form,
+						is_public: "true",
+						price_non_member: price,
+					}),
+				).toEqual([nonMember]);
+			},
+		);
+
+		it("refuses an end at or before the start, beside other issues", () => {
+			expect(
+				issues(schema, {
+					...form,
+					title: "",
+					workshop_end_date: form.workshop_date,
+				}),
+			).toEqual([
+				["title", "Title is required"],
+				["workshop_end_date", "End time must be after the start time"],
+			]);
+		});
+	});
+
+	it("does not judge locked prices, which are not submitted", () => {
+		const { price_member: _locked, ...rest } = form;
+		expect(
+			issues(UpdateWorkshopRemoteSchema, { ...rest, is_public: "true" }),
+		).toEqual([]);
 	});
 });

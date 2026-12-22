@@ -76,8 +76,9 @@ defmodule DhcWeb.ResendWebhooksControllerTest do
     email_id = Ecto.UUID.generate()
     payload = received_event(email_id, address)
 
-    Logger.put_process_level(self(), :debug)
-    on_exit(fn -> Logger.delete_process_level(self()) end)
+    level = Logger.level()
+    Logger.configure(level: :debug)
+    on_exit(fn -> Logger.configure(level: level) end)
 
     logs =
       ExUnit.CaptureLog.capture_log([level: :debug], fn ->
@@ -87,6 +88,7 @@ defmodule DhcWeb.ResendWebhooksControllerTest do
                  json_response(response, 200)
       end)
 
+    assert logs =~ "/api/webhooks" or logs =~ "QUERY"
     refute logs =~ address
     refute logs =~ String.split(address, "@") |> hd()
     assert [%{args: args}] = all_enqueued(worker: ReplyWorker)

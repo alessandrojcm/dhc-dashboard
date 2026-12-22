@@ -19,6 +19,7 @@ defmodule Dhc.Invitations do
   alias Dhc.Invitations.Validity
   alias Dhc.MemberProfiles.MemberProfile
   alias Dhc.Onboarding.InvitationAcceptanceAttempt
+  alias Dhc.Onboarding.InvitationAcceptanceAttempts
   alias Dhc.Onboarding.InvitationAcceptanceDiscordContinuation
   alias Dhc.Onboarding.InvitationAcceptanceDiscordSubjectClaim
   alias Dhc.Repo
@@ -497,17 +498,26 @@ defmodule Dhc.Invitations do
   Waitlist entries are locked before the Invitations are deleted: the same
   entry → Invitation order the Beginners' Workshop `invite` command takes.
   """
-  @spec delete_many([String.t()]) :: :ok | {:error, :invalid_invitation_ids}
+  @spec delete_many([String.t()]) ::
+          :ok | {:error, :invalid_invitation_ids | :acceptance_started}
   def delete_many(invitation_ids) when is_list(invitation_ids) and invitation_ids != [] do
-    if Enum.all?(invitation_ids, &valid_uuid?/1) do
-      {:ok, :ok} = Repo.transaction(fn -> delete_and_restore_standing(invitation_ids) end)
-      :ok
-    else
-      {:error, :invalid_invitation_ids}
-    end
+    if Enum.all?(invitation_ids, &valid_uuid?/1),
+      do: delete_unpaid(invitation_ids),
+      else: {:error, :invalid_invitation_ids}
   end
 
   def delete_many(_invitation_ids), do: {:error, :invalid_invitation_ids}
+
+  defp delete_unpaid(invitation_ids) do
+    result =
+      Repo.transact(fn ->
+        with :ok <- InvitationAcceptanceAttempts.discard_unpaid(invitation_ids) do
+          {:ok, delete_and_restore_standing(invitation_ids)}
+        end
+      end)
+
+    with {:ok, :ok} <- result, do: :ok
+  end
 
   defp delete_and_restore_standing(invitation_ids) do
     waitlist_ids =

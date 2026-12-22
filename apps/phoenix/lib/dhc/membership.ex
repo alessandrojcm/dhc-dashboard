@@ -103,7 +103,11 @@ defmodule Dhc.Membership do
          {:ok, parsed_start_date} <- parse_start_date(start_date),
          {:ok, annual_fee_mode} <- parse_annual_fee_mode(attrs["annualFeeMode"]),
          {:ok, existing_subscriptions, unpaid_subscriptions} <-
-           ensure_reactivatable(member.customer_id, Date.to_iso8601(parsed_start_date)),
+           ensure_reactivatable(
+             member.customer_id,
+             Date.to_iso8601(parsed_start_date),
+             annual_fee_mode
+           ),
          {:ok, result} <-
            Reactivation.activate(%{
              member_id: member.id,
@@ -295,23 +299,24 @@ defmodule Dhc.Membership do
   # missing subscription. Stripe is authoritative — the local `is_active`
   # projection may lag behind it.
   #
-  # Subscriptions tagged as belonging to THIS reactivation (same purpose and
-  # start date) are exempt: an identical retry must reach Stripe's idempotency
-  # layer and replay the stored responses instead of being rejected — this is
-  # also what recovers a partially-completed reactivation.
+  # Subscriptions this command's own requests would replay are exempt: an
+  # identical retry must reach Stripe's idempotency layer and replay the stored
+  # responses instead of being rejected — this is also what recovers a
+  # partially-completed reactivation. Anything a replay cannot reach counts as
+  # existing coverage, so it is reused rather than bought twice.
   #
   # Leftover `unpaid` membership subscriptions are returned too, for the
   # command to write off before it creates replacements, together with ones
   # an earlier attempt already cancelled as a write-off (their open invoices
   # may still need marking uncollectible).
-  defp ensure_reactivatable(customer_id, start_date_iso) do
+  defp ensure_reactivatable(customer_id, start_date_iso, annual_fee_mode) do
     case list_customer_subscriptions(customer_id) do
       {:ok, subscriptions} ->
         existing_subscriptions =
           subscriptions
           |> Enum.filter(fn subscription ->
             covering_membership_subscription?(subscription) and
-              not owned_by_this_reactivation?(subscription, start_date_iso)
+              not replayable?(subscription, start_date_iso, annual_fee_mode)
           end)
           |> covering_subscriptions_by_kind()
 
@@ -352,6 +357,29 @@ defmodule Dhc.Membership do
 
         {:error, :stripe_error}
     end
+  end
+
+  # Stripe may forget an idempotency key after 24 hours; stop relying on it an
+  # hour earlier.
+  @replay_window_seconds 23 * 60 * 60
+
+  defp replayable?(subscription, start_date_iso, annual_fee_mode) do
+    owned_by_this_reactivation?(subscription, start_date_iso) and
+      within_replay_window?(subscription) and
+      same_annual_fee_mode?(subscription, annual_fee_mode)
+  end
+
+  defp within_replay_window?(%{"created" => created}) when is_integer(created),
+    do: System.os_time(:second) - created < @replay_window_seconds
+
+  defp within_replay_window?(_subscription), do: true
+
+  # The monthly request is the same in both modes. A deferred annual is
+  # trialing until January; a prorated one never trials.
+  defp same_annual_fee_mode?(subscription, annual_fee_mode) do
+    membership_subscription_kinds(subscription) != [:annual] or
+      Map.get(subscription, "status") == "trialing" ==
+        (annual_fee_mode == :deferred_next_year)
   end
 
   defp owned_by_this_reactivation?(subscription, start_date_iso) do

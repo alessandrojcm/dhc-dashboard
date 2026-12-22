@@ -1,12 +1,10 @@
 defmodule DhcWeb.TrainingAnnouncementExceptionsControllerTest do
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
   import DhcWeb.TrainingAnnouncementHTTPFixtures
-  alias DhcWeb.OpenApiVerifier
   @roles ~w(sparring_coordinator coach president admin committee_coordinator)
 
   setup do
-    original = install()
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    install()
     :ok
   end
 

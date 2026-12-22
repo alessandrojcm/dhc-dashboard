@@ -27,8 +27,14 @@ const data = {
 };
 </script>
 
-<!-- A constrained dashboard viewport, including the two-line phone breadcrumb. -->
-<main class="flex h-dvh flex-col overflow-y-auto" aria-label="Workshop section">
+<!-- A constrained dashboard viewport, including the two-line phone breadcrumb.
+     Test files share one page, so the pointer rests wherever an earlier file
+     left it; without pointer events no control is snapshotted in its hover
+     style. -->
+<main
+	class="pointer-events-none flex h-dvh flex-col overflow-y-auto"
+	aria-label="Workshop section"
+>
 	<div class="h-20 shrink-0">Dashboard / Beginners Workshop / Waitlist</div>
 	<div class="min-h-0 flex-1">
 		<QueryClientProvider {client}>

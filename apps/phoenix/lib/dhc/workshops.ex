@@ -572,25 +572,22 @@ defmodule Dhc.Workshops do
   @doc """
   Returns the current member's registration for a Workshop, or `nil`.
 
-  `user_id` is the member's Supabase auth user id (which is what
-  `club_activity_registrations.member_user_id` stores, via the
-  `user_profiles.supabase_user_id` foreign key).
-
   The registration is returned regardless of status (`pending`, `confirmed`,
   `cancelled`, `refunded`) so the member collection endpoint can derive both
-  "am I registered" and "was I refunded" state. A unique constraint guarantees
-  at most one registration row per member per Workshop.
+  "am I registered" and "was I refunded" state. A member who cancels and
+  registers again has several rows: the one holding a place wins, then the
+  newest. `refund_eligibility` is the advisory `RefundPolicy.eligibility/2`.
   """
   @spec current_user_registration(binary(), binary()) ::
-          %{id: binary(), status: String.t()} | nil
+          %{
+            id: binary(),
+            status: String.t(),
+            refund_eligibility: RefundPolicy.eligibility()
+          }
+          | nil
   def current_user_registration(workshop_id, user_id)
       when is_binary(workshop_id) and is_binary(user_id) do
-    from(r in Registration,
-      where: r.club_activity_id == ^workshop_id and r.member_user_id == ^user_id,
-      select: %{id: r.id, status: r.status},
-      limit: 1
-    )
-    |> Repo.one()
+    [workshop_id] |> registrations_by_workshop(user_id) |> Map.values() |> List.first()
   end
 
   @doc """
@@ -738,26 +735,28 @@ defmodule Dhc.Workshops do
   """
   @spec refund_eligibility(binary()) :: {:ok, Registration.t()} | {:error, atom()}
   def refund_eligibility(registration_id) when is_binary(registration_id) do
-    row =
-      from(r in Registration,
-        as: :registration,
-        join: w in Workshop,
-        on: w.id == r.club_activity_id,
-        where: r.id == ^registration_id,
-        select: %{
-          registration: r,
-          workshop: w,
-          refund_requested?:
-            exists(from(rf in Refund, where: rf.registration_id == parent_as(:registration).id))
-        }
-      )
-      |> Repo.one()
+    row = Repo.one(from(r in refund_facts_query(), where: r.id == ^registration_id))
 
     facts = row || %{registration: nil, workshop: nil, refund_requested?: false}
 
     with :ok <- RefundPolicy.requested_refund(facts, DateTime.utc_now()) do
       {:ok, row.registration}
     end
+  end
+
+  # Registrations with everything `RefundPolicy` judges them on.
+  defp refund_facts_query do
+    from(r in Registration,
+      as: :registration,
+      join: w in Workshop,
+      on: w.id == r.club_activity_id,
+      select: %{
+        registration: r,
+        workshop: w,
+        refund_requested?:
+          exists(from(rf in Refund, where: rf.registration_id == parent_as(:registration).id))
+      }
+    )
   end
 
   @doc """
@@ -866,30 +865,18 @@ defmodule Dhc.Workshops do
     # The `member_user_id`/`external_user_id` columns still drive the
     # `participant.type` so a member with a missing profile name resolves
     # to `:member` rather than `:external`.
-    from(r in Registration,
+    now = DateTime.utc_now()
+
+    from(r in refund_facts_query(),
       where: r.club_activity_id == ^workshop_id and r.status in @counted_registration_statuses,
-      order_by: [asc: r.created_at],
-      select: %{
-        id: r.id,
-        status: r.status,
-        attendance_status: r.attendance_status,
-        attendance_marked_at: r.attendance_marked_at,
-        attendance_marked_by: r.attendance_marked_by,
-        attendance_notes: r.attendance_notes,
-        amount_paid: r.amount_paid,
-        currency: r.currency,
-        registered_at: r.registered_at,
-        confirmed_at: r.confirmed_at,
-        cancelled_at: r.cancelled_at,
-        registration_notes: r.registration_notes,
-        member_user_id: r.member_user_id,
-        external_user_id: r.external_user_id,
-        display_name: r.display_name,
-        email: r.email
-      }
+      order_by: [asc: r.created_at]
     )
     |> Repo.all()
-    |> Enum.map(&to_attendee/1)
+    |> Enum.map(fn facts ->
+      facts.registration
+      |> to_attendee()
+      |> Map.put(:refund_eligibility, RefundPolicy.eligibility(facts, now))
+    end)
   end
 
   @doc """
@@ -1417,9 +1404,8 @@ defmodule Dhc.Workshops do
     |> Enum.uniq()
   end
 
-  # Batched variants of `current_user_interest?/2` /
-  # `current_user_registration/2` for the member collection: one query per
-  # page instead of one per Workshop.
+  # Batched variant of `current_user_interest?/2` for the member collection:
+  # one query per page instead of one per Workshop.
   defp interested_workshop_ids([], _user_id), do: MapSet.new()
 
   defp interested_workshop_ids(workshop_ids, user_id) do
@@ -1434,12 +1420,26 @@ defmodule Dhc.Workshops do
   defp registrations_by_workshop([], _user_id), do: %{}
 
   defp registrations_by_workshop(workshop_ids, user_id) do
-    from(r in Registration,
+    now = DateTime.utc_now()
+
+    # Best row last, because the later entry wins in `Map.new/2`.
+    from(r in refund_facts_query(),
       where: r.club_activity_id in ^workshop_ids and r.member_user_id == ^user_id,
-      select: {r.club_activity_id, %{id: r.id, status: r.status}}
+      order_by: [
+        asc: r.status in @counted_registration_statuses,
+        asc: r.created_at,
+        asc: r.id
+      ]
     )
     |> Repo.all()
-    |> Map.new()
+    |> Map.new(fn %{registration: registration} = facts ->
+      {registration.club_activity_id,
+       %{
+         id: registration.id,
+         status: registration.status,
+         refund_eligibility: RefundPolicy.eligibility(facts, now)
+       }}
+    end)
   end
 
   # ── Private: participant normalization ────────────────────────────────

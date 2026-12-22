@@ -17,12 +17,11 @@ defmodule DhcWeb.VenueLookupControllerTest do
   @session "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b"
 
   setup do
-    original =
-      OpenApiVerifier.install(
-        actor_id: @actor,
-        roles:
-          ~w(workshop_coordinator beginners_coordinator president admin committee_coordinator member coach treasurer)
-      )
+    OpenApiVerifier.install(
+      actor_id: @actor,
+      roles:
+        ~w(workshop_coordinator beginners_coordinator president admin committee_coordinator member coach treasurer)
+    )
 
     {:ok, _} =
       %Principal{id: @actor}
@@ -42,7 +41,6 @@ defmodule DhcWeb.VenueLookupControllerTest do
         social_media_consent: "no"
       })
 
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
     :ok
   end
 

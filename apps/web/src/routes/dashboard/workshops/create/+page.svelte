@@ -9,7 +9,7 @@ import { ArrowLeft, Zap } from "@lucide/svelte";
 const { data } = $props();
 
 function handleSuccess() {
-	setTimeout(() => goto(resolve("dashboard/workshops")), 2000);
+	goto(resolve("dashboard/workshops"));
 }
 </script>
 

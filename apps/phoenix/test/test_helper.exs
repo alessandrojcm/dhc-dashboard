@@ -45,6 +45,10 @@
 #    :hackney ourselves before any Testcontainers call, or Hackney's metrics
 #    ETS table is missing and the first HTTP call crashes.
 Application.ensure_all_started(:hackney)
+
+# Mix starts Logger before the test config is loaded, so its level never took
+# effect and a run printed every query.
+Logger.configure(level: Application.fetch_env!(:logger, :level))
 {:ok, _} = Testcontainers.start_link()
 
 # 2. Build the compose config — root docker-compose.yml, testing profile only.
@@ -117,7 +121,8 @@ Application.ensure_all_started(:bypass)
 
 # 8. Sandbox + ExUnit.
 Ecto.Adapters.SQL.Sandbox.mode(Dhc.Repo, :manual)
-ExUnit.configure(exclude: [integration: true])
+# Logs are printed only with the test that failed.
+ExUnit.configure(exclude: [integration: true], capture_log: true)
 ExUnit.start()
 
 # 9. Tear down on exit. Stop the app FIRST so Oban's Postgres notifier and

@@ -150,7 +150,7 @@ const checkout = host<App, Act, null, Snap>({
 			},
 		});
 		const actor = createActor(machine, {
-			input: { workshopId: "ws-1", customerId: "cus_1" },
+			input: { workshopId: "ws-1" },
 		});
 		actor.start();
 		return Object.assign(r, { actor });

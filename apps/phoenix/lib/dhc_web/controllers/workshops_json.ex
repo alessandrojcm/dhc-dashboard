@@ -166,11 +166,25 @@ defmodule DhcWeb.WorkshopsJSON do
       placesRemaining: workshop.places_remaining,
       isAtCapacity: workshop.is_at_capacity,
       currentUserInterest: workshop.current_user_interest,
-      currentUserRegistration: registration(workshop.current_user_registration)
+      currentUserRegistration: current_user_registration(workshop.current_user_registration)
     }
   end
 
-  defp registration(nil), do: nil
+  defp current_user_registration(nil), do: nil
+
+  defp current_user_registration(registration) do
+    registration
+    |> registration()
+    |> Map.put(:refundEligibility, refund_eligibility(registration.refund_eligibility))
+  end
+
+  defp refund_eligibility(eligibility) do
+    %{
+      eligible: eligibility.eligible,
+      reason: eligibility.reason,
+      deadline: eligibility.deadline
+    }
+  end
 
   defp registration(registration) do
     %{
@@ -219,6 +233,7 @@ defmodule DhcWeb.WorkshopsJSON do
       confirmedAt: attendee.confirmed_at,
       cancelledAt: attendee.cancelled_at,
       registrationNotes: attendee.registration_notes,
+      refundEligibility: refund_eligibility(attendee.refund_eligibility),
       participant: participant(attendee.participant)
     }
   end

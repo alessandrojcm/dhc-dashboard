@@ -4,6 +4,10 @@ import {
 	settingsUpdate,
 	type InvitationCreateRequest,
 } from "@dhc/api-client";
+import {
+	attributeToControls,
+	commandResult,
+} from "#lib/server/api/command-result.js";
 import { apiClientOptions } from "#lib/server/api-client.js";
 import { InsuranceFormLinkSchema } from "#lib/schemas/settings.js";
 import { authorizationFor } from "#lib/server/authorization/index.js";
@@ -40,19 +44,15 @@ export const updateMemberSettings = form(
 		const { session } = await event.locals.safeGetSession();
 		authorizationFor(session).require("members.settings.edit");
 
-		const response = await settingsUpdate({
-			...apiClientOptions(event.cookies),
-			path: { key: "hema_insurance_form_link" },
-			body: { value: data.insuranceFormLink },
-		});
-
-		if (response.error) {
-			throw new Error(
-				response.error.errors?.detail ??
-					"Failed to update settings. Please try again later.",
-			);
-		}
-
-		return { success: "Settings updated successfully" };
+		const result = await commandResult(
+			settingsUpdate({
+				...apiClientOptions(event.cookies),
+				path: { key: "hema_insurance_form_link" },
+				body: { value: data.insuranceFormLink },
+			}),
+			"Failed to update settings. Please try again later.",
+			attributeToControls(new Map([["value", "insuranceFormLink"]])),
+		);
+		return result.ok ? { ok: true as const } : result;
 	},
 );

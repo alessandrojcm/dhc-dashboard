@@ -3,10 +3,10 @@ import type { MemberUpdateRequest } from "@dhc/api-client";
 import {
 	dateOfBirth,
 	gender,
-	phoneNumber,
 	pronouns,
 	requiredText,
 } from "#lib/schemas/fields.js";
+import { phoneNumber } from "#lib/schemas/phone-fields.js";
 import { SocialMediaConsent } from "#lib/types.js";
 
 const entries = {

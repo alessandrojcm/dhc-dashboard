@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { userEvent } from "vitest/browser";
 import { onHostTimeZone } from "#lib/testing/host-time-zone.js";
@@ -110,6 +110,9 @@ function renderForm(initialData?: {
 	announce_discord?: boolean;
 	announce_email?: boolean;
 	status?: "planned" | "published";
+	title?: string;
+	price_member?: number;
+	onSuccess?: () => void;
 }) {
 	return render(WorkshopForm, {
 		context: venueLookupContext(lookup),
@@ -118,10 +121,12 @@ function renderForm(initialData?: {
 			workshopStatus: initialData
 				? (initialData.status ?? "planned")
 				: undefined,
+			onSuccess: initialData?.onSuccess,
 			initialData: {
-				title: "Longsword basics",
+				title: initialData?.title ?? "Longsword basics",
 				location: "Main hall",
 				max_capacity: 12,
+				price_member: initialData?.price_member ?? 15,
 				...(initialData && {
 					workshop_date: new Date(initialData.start),
 					workshop_end_date: new Date(initialData.end),
@@ -585,5 +590,68 @@ describe("the workshop form's announcement toggles on edit", () => {
 		await expect.element(toggle(screen, "Email")).toBeChecked();
 		await expect.element(toggle(screen, "Email")).toBeDisabled();
 		await expect.element(toggle(screen, "Discord")).toBeDisabled();
+	});
+});
+
+// SvelteKit decodes a remote form's answer with its started client app, which a
+// component test does not have, so these see an empty successful answer. The
+// success toast is asserted end to end in `e2e/workshop-management.spec.ts`,
+// and where a Phoenix refusal lands in `workshop-form-rejection.test.ts`.
+describe("saving the workshop form", () => {
+	const workshopA = {
+		start: "2026-10-20T17:30:00Z",
+		end: "2026-10-20T19:30:00Z",
+		title: "Workshop A",
+	};
+	const workshopB = { ...workshopA, title: "Workshop B" };
+	const save = (screen: Screen) =>
+		screen.getByRole("button", { name: "Update Workshop" }).click();
+	const title = (screen: Screen) =>
+		screen.getByRole("textbox", { name: "Workshop title" });
+
+	it("moves on once when saved, and not again when the next workshop's form opens", async () => {
+		const savedA = vi.fn();
+		const first = await renderForm({ ...workshopA, onSuccess: savedA });
+		await save(first);
+		await vi.waitFor(() => expect(savedA).toHaveBeenCalledOnce());
+		await first.unmount();
+
+		const savedB = vi.fn();
+		const second = await renderForm({ ...workshopB, onSuccess: savedB });
+		await expect.element(title(second)).toHaveValue("Workshop B");
+		expect(savedB).not.toHaveBeenCalled();
+		expect(savedA).toHaveBeenCalledOnce();
+	});
+
+	it("forgets one workshop's issues when the next workshop's form opens", async () => {
+		const saved = vi.fn();
+		const first = await renderForm({ ...workshopA, onSuccess: saved });
+		await userEvent.fill(title(first), "");
+		await save(first);
+		await expect.element(first.getByText("Title is required")).toBeVisible();
+		expect(saved).not.toHaveBeenCalled();
+		await first.unmount();
+
+		const second = await renderForm(workshopB);
+		await expect.element(title(second)).toHaveValue("Workshop B");
+		expect(second.getByText("Title is required").elements()).toHaveLength(0);
+	});
+
+	it("asks for a price above zero instead of offering free workshops", async () => {
+		const screen = await renderForm({ ...workshopA, price_member: 0 });
+		expect(
+			screen.getByText("free workshop", { exact: false }).elements(),
+		).toHaveLength(0);
+
+		await screen.getByRole("switch", { name: /^Members only/ }).click();
+		await save(screen);
+
+		await expect
+			.element(screen.getByText("Enter a member price above €0"))
+			.toBeVisible();
+		await expect
+			.element(screen.getByText("Enter a non-member price above €0"))
+			.toBeVisible();
+		expect(recorded.requests()).toBe(0);
 	});
 });

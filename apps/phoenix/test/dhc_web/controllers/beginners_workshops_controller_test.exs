@@ -30,8 +30,7 @@ defmodule DhcWeb.BeginnersWorkshopsControllerTest do
         {role, member.principal_id}
       end)
 
-    original = OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
     %{role_subs: role_subs}
   end
 

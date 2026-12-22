@@ -6,7 +6,7 @@ defmodule DhcWeb.BeginnersWorkshopDoorControllerTest do
   check-in, `POST /door/finish` (ALE-391) finalises attendance, and anyone
   not on the Staff gets the same 404 as an unknown workshop.
   """
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   import Dhc.BeginnersWorkshopFixtures
 
@@ -28,8 +28,7 @@ defmodule DhcWeb.BeginnersWorkshopDoorControllerTest do
         {"#{name}-session", %{sub: id, email: "#{name}@example.com", roles: roles}}
       end)
 
-    original = OpenApiVerifier.install(tokens: tokens)
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(tokens: tokens)
 
     workshop = scheduled_fixture(coordinator)
     set_staff!(workshop.id, coach)

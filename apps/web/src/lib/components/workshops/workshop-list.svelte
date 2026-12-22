@@ -8,7 +8,6 @@ import { dublinInstantTile, formatDublinSpan } from "#lib/club-calendar.js";
 import { destinationLines, directionsHref } from "#lib/destinations.js";
 import Dinero from "dinero.js";
 import { useQueryClient } from "@tanstack/svelte-query";
-import type { UserData } from "#lib/types.js";
 import {
 	CalendarCheck2,
 	Check,
@@ -34,12 +33,10 @@ let { workshops, view, onInterestToggle, isLoading = false }: Props = $props();
 
 let checkoutWorkshop: Workshop | null = $state(null);
 let cancellationWorkshop: Workshop | null = $state(null);
-let selectedRegistration: { id: string; status: string } | null = $state(null);
 let registrationDialogOpen = $state(false);
 let cancellationDialogOpen = $state(false);
 
 const queryClient = useQueryClient();
-const userData = queryClient.getQueryData<UserData>(["logged_in_user_data"]);
 
 const sortedWorkshops = $derived(
 	[...workshops].sort(
@@ -144,16 +141,12 @@ function openCancellation(workshop: Workshop) {
 	if (!workshop.currentUserRegistration) return;
 
 	cancellationWorkshop = workshop;
-	selectedRegistration = workshop.currentUserRegistration;
 	cancellationDialogOpen = true;
 }
 
 function handleCancellationDialogChange(open: boolean) {
 	cancellationDialogOpen = open;
-	if (!open) {
-		cancellationWorkshop = null;
-		selectedRegistration = null;
-	}
+	if (!open) cancellationWorkshop = null;
 }
 
 function handleRegistrationSuccess() {
@@ -402,7 +395,6 @@ function handleRegistrationSuccess() {
 				workshopId={checkoutWorkshop.id}
 				workshopTitle={checkoutWorkshop.title}
 				amount={checkoutWorkshop.priceMember}
-				customerId={userData?.customerId}
 				onSuccess={handleRegistrationSuccess}
 				onCancel={() => handleRegistrationDialogChange(false)}
 				onDismissibleChange={(dismissible) => {
@@ -413,11 +405,11 @@ function handleRegistrationSuccess() {
 	</Dialog.Content>
 </Dialog.Root>
 
-{#if cancellationWorkshop && selectedRegistration}
+{#if cancellationWorkshop?.currentUserRegistration}
 	<WorkshopCancellationDialog
 		workshop={cancellationWorkshop}
-		registrationId={selectedRegistration.id}
-		registrationStatus={selectedRegistration.status}
+		refundEligibility={cancellationWorkshop.currentUserRegistration
+			.refundEligibility}
 		open={cancellationDialogOpen}
 		onOpenChange={handleCancellationDialogChange}
 		onSuccess={handleRegistrationSuccess}

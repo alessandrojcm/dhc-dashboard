@@ -4,7 +4,6 @@ import {
 	CreateWorkshopRemoteSchema,
 	UpdateWorkshopRemoteSchema,
 } from "#lib/schemas/workshop.js";
-import { initForm } from "#lib/utils/init-form.svelte.js";
 import { Button } from "#lib/components/ui/button/index.js";
 import { Input } from "#lib/components/ui/input/index.js";
 import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -17,7 +16,6 @@ import {
 	BellRing,
 	CalendarDays,
 	Check,
-	CircleCheckBig,
 	Circle,
 	Clock3,
 	Euro,
@@ -40,6 +38,7 @@ import {
 } from "#lib/club-calendar.js";
 import { destinationLines } from "#lib/destinations.js";
 import { untrack } from "svelte";
+import { toast } from "svelte-sonner";
 
 // The form asks for the workshop's date and times on the Dublin clock,
 // whatever the organiser's own zone, so its defaults are Dublin times too.
@@ -64,7 +63,8 @@ interface Props {
 		announce_discord: boolean;
 		announce_email: boolean;
 	}>;
-	onSuccess?: (result: { success: string; workshopId?: string }) => void;
+	/** Called once the workshop is saved, while the form is still on screen. */
+	onSuccess?: () => void;
 	priceEditingDisabled?: boolean;
 	workshopStatus?: string | null;
 	workshopEditable?: boolean;
@@ -79,11 +79,19 @@ let {
 	workshopEditable,
 }: Props = $props();
 
-// Select the appropriate form based on mode
-const remoteForm = $derived(
-	mode === "create" ? createWorkshop : updateWorkshop,
-);
-const baseInitialFormValue = $derived.by(() => ({
+// Remote forms are module singletons that keep their last result and issues, so
+// each mounted form takes an instance of its own: opening the form for another
+// workshop never shows what happened to the previous one. Callers pass a
+// static mode.
+const formId = $props.id();
+const isCreate = untrack(() => mode) === "create";
+const remoteForm = isCreate
+	? createWorkshop.for(formId)
+	: updateWorkshop.for(formId);
+
+// Prefilled once per mount: a later page refresh must not overwrite edits. The
+// edit page remounts the form when the workshop changes.
+const prefill = untrack(() => ({
 	title: initialData?.title ?? "",
 	description: initialData?.description ?? "",
 	location: initialData?.location ?? "",
@@ -96,21 +104,30 @@ const baseInitialFormValue = $derived.by(() => ({
 		? initialData.workshop_end_date.toISOString()
 		: "",
 	max_capacity: initialData?.max_capacity ?? 1,
-	price_member: initialData?.price_member ?? 0,
-	price_non_member: initialData?.price_non_member ?? 0,
+	// Left blank rather than 0, which is not a price the form accepts.
+	price_member: initialData?.price_member,
+	price_non_member: initialData?.price_non_member,
 	is_public: initialData?.is_public ?? false,
 	refund_deadline_days: initialData?.refund_deadline_days ?? undefined,
 	announce_discord: initialData?.announce_discord ?? false,
 	announce_email: initialData?.announce_email ?? false,
 }));
 
-// Current callers pass a static mode, so initialize only the selected
-// module-scoped remote form and avoid clobbering another mounted form instance.
-if (untrack(() => mode) === "create") {
-	initForm(createWorkshop, () => baseInitialFormValue);
-} else {
-	initForm(updateWorkshop, () => baseInitialFormValue);
-}
+remoteForm.fields.set(prefill);
+
+// Edit permissions
+const isWorkshopEditable = $derived.by(() => {
+	if (mode === "create") return true;
+	if (workshopStatus === "published") return false;
+	if (workshopEditable !== undefined) return workshopEditable;
+	return workshopStatus === "planned";
+});
+
+const canEditPricing = $derived.by(() => {
+	if (mode === "create") return true;
+	if (workshopStatus === "planned") return true;
+	return !priceEditingDisabled;
+});
 
 // Derived values for reading form state
 const workshopDate = $derived(remoteForm.fields.workshop_date.value());
@@ -186,7 +203,10 @@ const setupChecklist = $derived([
 	},
 	{
 		label: "Registration setup",
-		complete: maxCapacity >= 1 && memberPrice >= 0,
+		complete:
+			maxCapacity >= 1 &&
+			(!canEditPricing ||
+				(memberPrice > 0 && (!isPublic || nonMemberPrice > 0))),
 	},
 ]);
 const completedSetupSteps = $derived(
@@ -237,47 +257,24 @@ function updateWorkshopDate(date: CalendarDate | undefined) {
 	if (endInstant) remoteForm.fields.workshop_end_date.set(endInstant);
 }
 
-// Edit permissions
-const isWorkshopEditable = $derived.by(() => {
-	if (mode === "create") return true;
-	if (workshopStatus === "published") return false;
-	if (workshopEditable !== undefined) return workshopEditable;
-	return workshopStatus === "planned";
-});
+// A refusal that belongs to no single control.
+const formIssues = $derived(
+	(remoteForm.fields.allIssues() ?? []).filter(
+		(issue) => issue.path.length === 0,
+	),
+);
 
-const canEditPricing = $derived.by(() => {
-	if (mode === "create") return true;
-	if (workshopStatus === "planned") return true;
-	return !priceEditingDisabled;
-});
-
-// Handle form result
-$effect(() => {
-	const result = remoteForm.result;
-	if (result?.success) {
-		window?.scrollTo({ top: 0, behavior: "smooth" });
-		if (onSuccess) {
-			onSuccess(result);
-		}
-	}
-});
-
-// Success and error messages from form result
-const successMessage = $derived(remoteForm.result?.success);
+const submission = remoteForm
+	.preflight(isCreate ? CreateWorkshopRemoteSchema : UpdateWorkshopRemoteSchema)
+	.enhance(async (form) => {
+		if (!(await form.submit())) return;
+		if (form.result) toast.success(form.result.success);
+		// Someone who already left the form is not pulled to another page.
+		if (form.element.isConnected) onSuccess?.();
+	});
 </script>
 
 <div class="space-y-5">
-	{#if successMessage}
-		<div role="status" aria-live="polite">
-			<Alert variant="default" class="border-green-200 bg-green-50">
-				<CircleCheckBig class="h-4 w-4 text-green-700" />
-				<AlertDescription class="text-green-900">
-					{successMessage}
-				</AlertDescription>
-			</Alert>
-		</div>
-	{/if}
-
 	{#if !isWorkshopEditable}
 		<Alert variant="default" class="border-yellow-200 bg-yellow-50">
 			<AlertDescription class="text-yellow-800">
@@ -296,11 +293,7 @@ const successMessage = $derived(remoteForm.result?.success);
 	{/if}
 
 	<form
-		{...remoteForm.preflight(
-			untrack(() => mode) === "create"
-				? CreateWorkshopRemoteSchema
-				: UpdateWorkshopRemoteSchema,
-		)}
+		{...submission}
 		class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_23rem]"
 	>
 		<div class="space-y-5 lg:col-start-1">
@@ -717,9 +710,6 @@ const successMessage = $derived(remoteForm.result?.success);
 								disabled={!canEditPricing}
 							/>
 						</div>
-						<p class="text-sm leading-5 text-muted-foreground">
-							Use €0 for a free workshop.
-						</p>
 						{#each remoteForm.fields.price_member.issues() as issue, index (`${issue.message}-${index}`)}
 							<Field.Error>{issue.message}</Field.Error>
 						{/each}
@@ -840,7 +830,9 @@ const successMessage = $derived(remoteForm.result?.success);
 							<p class="mt-2 text-xs font-medium text-muted-foreground">
 								Members
 							</p>
-							<p class="text-sm font-semibold">{formatPrice(memberPrice)}</p>
+							<p class="text-sm font-semibold">
+								{memberPrice > 0 ? formatPrice(memberPrice) : "Not set"}
+							</p>
 						</div>
 					</div>
 
@@ -856,7 +848,9 @@ const successMessage = $derived(remoteForm.result?.success);
 						</div>
 						{#if isPublic}
 							<p class="mt-1 pl-6 text-xs text-muted-foreground">
-								Non-members pay {formatPrice(nonMemberPrice)}
+								{nonMemberPrice > 0
+									? `Non-members pay ${formatPrice(nonMemberPrice)}`
+									: "Non-member price not set"}
 							</p>
 						{/if}
 					</div>
@@ -897,6 +891,12 @@ const successMessage = $derived(remoteForm.result?.success);
 					{/each}
 				</ul>
 			</div>
+
+			{#each formIssues as issue, index (`${issue.message}-${index}`)}
+				<Alert variant="destructive">
+					<AlertDescription>{issue.message}</AlertDescription>
+				</Alert>
+			{/each}
 
 			<Button
 				type="submit"

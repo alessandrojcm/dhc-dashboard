@@ -6,6 +6,7 @@ defmodule Dhc.WorkshopCalendar.SyncTest do
 
   alias Dhc.WorkshopCalendar
   alias Dhc.WorkshopCalendar.Google
+  alias Dhc.WorkshopCalendar.Workers.RepairWorker
   alias Dhc.WorkshopCalendar.Workers.SyncWorker
   alias Dhc.WorkshopCalendarHTTP
   alias Dhc.WorkshopFixtures
@@ -491,6 +492,39 @@ defmodule Dhc.WorkshopCalendar.SyncTest do
     assert map_size(WorkshopCalendarHTTP.events(server)) == 1
   end
 
+  test "repair stops looking at an ended Workshop until it changes again" do
+    server = google_surface!()
+    workshop = create_workshop!()
+    assert :ok = sync(workshop.id)
+    ended = ~U[2027-04-01 00:00:00Z]
+
+    # The first pass after the end reconciles it for the last time.
+    assert repaired_sources(ended) == [workshop.id]
+    assert :ok = sync_at(workshop.id, ended)
+    requests = length(WorkshopCalendarHTTP.requests(server))
+    assert repaired_sources(ended) == []
+    assert length(WorkshopCalendarHTTP.requests(server)) == requests
+
+    assert {:ok, :deleted} = Workshops.delete_workshop(workshop.id)
+    assert repaired_sources(ended) == [workshop.id]
+    assert :ok = sync_at(workshop.id, ended)
+    assert [%{"status" => "cancelled"}] = Map.values(WorkshopCalendarHTTP.events(server))
+    assert repaired_sources(ended) == []
+  end
+
+  test "the repair worker queues current sources" do
+    google_surface!()
+
+    workshop =
+      WorkshopFixtures.workshop_fixture(
+        start_date: DateTime.add(DateTime.utc_now(:second), 5, :day),
+        end_date: DateTime.add(DateTime.utc_now(:second), 6, :day)
+      )
+
+    assert :ok = perform_job(RepairWorker, %{})
+    assert_enqueued(worker: SyncWorker, args: %{source_kind: "workshop", source_id: workshop.id})
+  end
+
   test "the background driver consumes identifier-only intent through the same protocol" do
     server = google_surface!()
     workshop = create_workshop!()
@@ -531,6 +565,12 @@ defmodule Dhc.WorkshopCalendar.SyncTest do
       )
 
     workshop
+  end
+
+  defp repaired_sources(now) do
+    Repo.delete_all(Oban.Job)
+    assert :ok = WorkshopCalendar.repair(clock: fn -> now end)
+    all_enqueued(worker: SyncWorker) |> Enum.map(& &1.args["source_id"]) |> Enum.uniq()
   end
 
   defp sync(id), do: WorkshopCalendar.sync(:workshop, id, clock: fn -> @now end)

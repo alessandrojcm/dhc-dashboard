@@ -14,7 +14,7 @@ defmodule Dhc.StripeSync.SyncCustomerTest do
   resulting membership rows are asserted directly.
   """
 
-  use Dhc.DataCase, async: false
+  use Dhc.DataCase, async: true
 
   alias Dhc.MemberProfiles.MemberProfile
   alias Dhc.Repo
@@ -66,6 +66,22 @@ defmodule Dhc.StripeSync.SyncCustomerTest do
 
       assert %{is_active: true} = user_profile(fixture)
       assert %DateTime{} = member_profile(fixture).last_payment_date
+    end
+
+    test "a cancelled subscription's old pause does not pause a covered member" do
+      fixture = Dhc.MemberFixtures.member_fixture(is_active: false)
+      resumes_at = DateTime.utc_now() |> DateTime.add(60, :day) |> DateTime.to_unix()
+
+      subscriptions = [
+        subscription(@price_monthly, "active"),
+        subscription(@price_annual, "active"),
+        subscription(@price_monthly, "canceled",
+          pause_collection: %{"behavior" => "void", "resumes_at" => resumes_at}
+        )
+      ]
+
+      assert {:ok, :active} = sync(fixture, subscriptions)
+      assert is_nil(member_profile(fixture).subscription_paused_until)
     end
 
     test "marks the member inactive when a trialing sub covers only one of the prices" do

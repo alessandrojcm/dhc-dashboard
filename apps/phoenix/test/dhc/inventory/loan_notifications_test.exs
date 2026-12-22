@@ -12,7 +12,7 @@ defmodule Dhc.Inventory.LoanNotificationsTest do
   return, and automatic competing-request rejection do not.
   """
 
-  use Dhc.DataCase, async: false
+  use Dhc.DataCase, async: true
   use Oban.Testing, repo: Dhc.Repo
 
   alias Dhc.Auth.Principal

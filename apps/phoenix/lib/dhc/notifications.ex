@@ -13,7 +13,7 @@ defmodule Dhc.Notifications do
 
   @allowed_limits [10, 25, 50]
   @sort_specs %{
-    "createdAt" => %{field: :created_at, type: :utc_datetime, encode: &DateTime.to_iso8601/1}
+    "createdAt" => %{field: :created_at, type: :utc_datetime_usec, encode: &DateTime.to_iso8601/1}
   }
 
   @doc """

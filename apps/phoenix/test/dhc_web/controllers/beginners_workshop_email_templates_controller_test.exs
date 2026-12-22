@@ -4,7 +4,7 @@ defmodule DhcWeb.BeginnersWorkshopEmailTemplatesControllerTest do
   `beginners.workshops.manage`, with its named save refusals.
   """
 
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   alias Dhc.BeginnersWorkshops.IntakeEmails
   alias Dhc.BeginnersWorkshops.IntakeEmails.EmailType
@@ -28,8 +28,7 @@ defmodule DhcWeb.BeginnersWorkshopEmailTemplatesControllerTest do
       MemberFixtures.member_fixture(principal_id: id, is_active: true)
     end
 
-    original = OpenApiVerifier.install(roles: roles, role_subs: role_subs)
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(roles: roles, role_subs: role_subs)
     :ok
   end
 

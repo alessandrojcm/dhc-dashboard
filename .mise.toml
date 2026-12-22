@@ -37,10 +37,6 @@ description = "Start SvelteKit dev server"
 dir = "apps/web"
 run = "pnpm dev"
 
-[tasks.prototype-sveltednd]
-description = "Print the throwaway sveltednd prototype URL (does not start Vite)"
-run = "echo https://127.0.0.1:5173/prototype/sveltednd"
-
 [tasks.build]
 description = "Production build (SvelteKit)"
 dir = "apps/web"
@@ -130,10 +126,12 @@ run = "mix reach.check --arch"
 
 [tasks."ast-lint"]
 description = "Run ast-grep structural lint rules (fails on violations)"
+tools = { ast-grep = "0.51.4" }
 run = "ast-grep scan -c sgconfig.yml apps/phoenix/priv/repo/migrations/ apps/web/src/"
 
 [tasks."ast-test"]
 description = "Run ast-grep rule test fixtures"
+tools = { ast-grep = "0.51.4" }
 run = "ast-grep test -c sgconfig.yml"
 
 # ── API contract (replaces make api-gen) ───────────

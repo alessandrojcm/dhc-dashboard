@@ -15,19 +15,16 @@ defmodule DhcWeb.MembershipControllerTest do
   alias DhcWeb.OpenApiVerifier
 
   setup do
-    original_verifier =
-      OpenApiVerifier.install(
-        generate_sub: true,
-        accept_any_role: true,
-        role_email: "committee@example.com",
-        tokens: %{
-          # No roles: proves reactivation is committee-only — unlike pause/resume
-          # there is no self-service fallback, because the command mints charges.
-          "member-token" => %{email: "member@example.com", roles: []}
-        }
-      )
-
-    on_exit(fn -> OpenApiVerifier.restore(original_verifier) end)
+    OpenApiVerifier.install(
+      generate_sub: true,
+      accept_any_role: true,
+      role_email: "committee@example.com",
+      tokens: %{
+        # No roles: proves reactivation is committee-only — unlike pause/resume
+        # there is no self-service fallback, because the command mints charges.
+        "member-token" => %{email: "member@example.com", roles: []}
+      }
+    )
   end
 
   describe "reactivate authorization" do
@@ -518,6 +515,69 @@ defmodule DhcWeb.MembershipControllerTest do
     end
   end
 
+  describe "reactivate after a partial failure" do
+    # The monthly was bought, then the annual step failed. Whatever Stripe
+    # would no longer replay has to be reused.
+    test "reuses the monthly bought more than a day ago instead of buying another", %{conn: conn} do
+      member = insert_member(is_active: false, customer_id: "cus_stale_partial")
+      start_date = Date.utc_today()
+      test_pid = self()
+
+      monthly =
+        "standard_membership_fee"
+        |> active_membership_subscription("sub_bought")
+        |> owned_by_reactivation(start_date, DateTime.add(DateTime.utc_now(), -2, :day))
+
+      expect_subscription_list("cus_stale_partial", [monthly])
+      expect_saved_sepa_method("cus_stale_partial", "pm_saved")
+      expect_membership_prices("price_monthly", "price_annual")
+
+      StripeHTTPStub.stub("POST", "/v1/subscriptions", fn conn ->
+        send(test_pid, {:created, StripeHTTPStub.form(conn)["metadata[kind]"]})
+        stripe_json(conn, incomplete_subscription_json("sub_new"))
+      end)
+
+      StripeHTTPStub.stub("POST", "/v1/payment_intents/pi_sub_new/confirm", fn conn ->
+        stripe_json(conn, %{"id" => "pi_sub_new", "status" => "succeeded"})
+      end)
+
+      conn = post_reactivate(conn, member.auth_user_id, start_date)
+
+      assert %{
+               "data" => %{
+                 "monthlySubscriptionId" => "sub_bought",
+                 "annualSubscriptionId" => "sub_new"
+               }
+             } = json_response(conn, 200)
+
+      assert_received {:created, "annual"}
+      refute_received {:created, "monthly"}
+    end
+
+    test "refuses once both subscriptions exist and Stripe would no longer replay them",
+         %{conn: conn} do
+      member = insert_member(is_active: false, customer_id: "cus_stale_complete")
+      start_date = Date.utc_today()
+      two_days_ago = DateTime.add(DateTime.utc_now(), -2, :day)
+
+      expect_subscription_list(
+        "cus_stale_complete",
+        for {key, id} <- [
+              {"standard_membership_fee", "sub_m"},
+              {"annual_membership_fee_revised", "sub_a"}
+            ] do
+          key
+          |> active_membership_subscription(id)
+          |> owned_by_reactivation(start_date, two_days_ago)
+        end
+      )
+
+      conn = post_reactivate(conn, member.auth_user_id, start_date)
+      assert %{"errors" => %{"detail" => detail}} = json_response(conn, 409)
+      assert detail =~ "active"
+    end
+  end
+
   describe "reactivate pending settlement" do
     test "surfaces async SEPA processing as a pending outcome", %{conn: conn} do
       member = insert_member(is_active: false, customer_id: "cus_pending")
@@ -657,7 +717,7 @@ defmodule DhcWeb.MembershipControllerTest do
       assert %{"errors" => %{"detail" => "Member not found"}} = json_response(conn, 404)
     end
 
-    test "lets every membership-minting role past the pipeline", %{conn: conn} do
+    test "lets every membership-minting role past the pipeline" do
       Enum.each(@membership_minting_roles, fn role ->
         conn =
           build_conn()
@@ -675,7 +735,7 @@ defmodule DhcWeb.MembershipControllerTest do
       end)
     end
 
-    test "returns 403 for committee roles without minting authority", %{conn: conn} do
+    test "returns 403 for committee roles without minting authority" do
       Enum.each(@non_minting_committee_roles, fn role ->
         conn =
           build_conn()
@@ -1156,7 +1216,7 @@ defmodule DhcWeb.MembershipControllerTest do
     end
   end
 
-  defp insert_member(attrs \\ []) do
+  defp insert_member(attrs) do
     today = Date.utc_today()
     date_of_birth = %{today | year: today.year - Keyword.get(attrs, :age, 20)}
 
@@ -1193,7 +1253,7 @@ defmodule DhcWeb.MembershipControllerTest do
            "reactivation must clear the stale local pause projection"
   end
 
-  defp post_reactivate(conn, member_id, start_date \\ nil) do
+  defp post_reactivate(conn, member_id, start_date) do
     payload =
       case start_date do
         nil -> %{}
@@ -1516,6 +1576,16 @@ defmodule DhcWeb.MembershipControllerTest do
         ]
       }
     }
+  end
+
+  defp owned_by_reactivation(subscription, start_date, created_at) do
+    Map.merge(subscription, %{
+      "created" => DateTime.to_unix(created_at),
+      "metadata" => %{
+        "purpose" => "membership-reactivation",
+        "reactivation_start_date" => Date.to_iso8601(start_date)
+      }
+    })
   end
 
   defp lapsed_membership_subscription(lookup_key, subscription_id) do

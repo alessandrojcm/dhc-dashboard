@@ -11,7 +11,15 @@ defmodule Dhc.MixProject do
       releases: [dhc: [include_erts: true]],
       aliases: aliases(),
       deps: deps(),
-      listeners: [Phoenix.CodeReloader]
+      listeners: [Phoenix.CodeReloader],
+      # Generated clients would otherwise drown the code we write. They share
+      # their namespace with ours, so ours is what the patterns name.
+      test_coverage: [
+        ignore_modules: [
+          ~r/^Dhc\.Stripe\.(?!(Client|Failure|LookupKeys|ReturnUrl|SubscriptionPayment|Webhook)$)/,
+          ~r/^Dhc\.TypeSafe\.(?!Client$)/
+        ]
+      ]
     ]
   end
 
@@ -51,14 +59,14 @@ defmodule Dhc.MixProject do
       # Plug 1.20.4 fixes CVE-2026-120287 (multipart `:length` not charged for
       # part and header framing); DBConnection 2.10.3 fixes CVE-2026-133555
       # (code execution via the `:log` option of a forged stream struct).
-      {:plug, "~> 1.20.4"},
+      {:plug, "~> 1.21"},
       {:db_connection, "~> 2.10.3"},
       {:phoenix_ecto, "~> 4.5"},
       # Floor Ecto at 3.14.3 for CVE-2026-118391 (query-cache growth from
       # interpolated JSON paths and splice lists).
       {:ecto, "~> 3.14.3"},
       {:ecto_sql, "~> 3.13"},
-      {:postgrex, "~> 0.22.4"},
+      {:postgrex, "~> 0.23.1"},
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
       {:jason, "~> 1.2"},
@@ -78,15 +86,14 @@ defmodule Dhc.MixProject do
       # CVE-2026-47069/47071/47075/47076/115693 and lets idna resolve to 8.0
       # (CVE-2026-117678). Keep it test-only; production HTTP is Req/Finch.
       {:hackney, "~> 4.12", only: :test},
-      {:finch, "~> 0.22.0"},
-      # Mint is Finch's HTTP transport, transitive through the entry above.
-      # Direct floor constraint because `mix deps.update` has no per-version
-      # form: 1.10.2 is the fixed release for CVE-2026-82672 (fixed in
-      # 1.10.1), CVE-2026-91043, CVE-2026-92103, and CVE-2026-94194. The cap
-      # below 1.11 is deliberate: Mint 1.11 no longer closes connections on
-      # receive timeouts, which pairs with Finch 0.24's pool fix (finch#397),
-      # not with the Finch 0.22.x line pinned above.
-      {:mint, "~> 1.10.2"},
+      # Finch and Mint, its HTTP transport, move together: Mint 1.11 stopped
+      # closing connections on receive timeouts, which needs the pool fix in
+      # Finch 0.24 (finch#397). Mint is transitive; the direct constraint is a
+      # floor, because `mix deps.update` has no per-version form. 1.12.0 fixes
+      # CVE-2026-144982 (hostname check skipped for a pinned end-entity
+      # certificate) and CVE-2026-140329 (HTTP/2 header memory exhaustion).
+      {:finch, "~> 0.25.0"},
+      {:mint, "~> 1.12"},
       {:req, "~> 0.7.2"},
       # ALE-318: IANA time-zone database for Europe/Dublin civil-time work
       # (ClubCalendar today/on_date/to_utc). Compile-time data, no updater

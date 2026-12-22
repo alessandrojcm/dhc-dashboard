@@ -288,7 +288,7 @@ test.describe("Beginners' Workshop money", () => {
 		await expect(row).toHaveCount(0);
 
 		await page.getByRole("radio", { name: "Removed" }).click();
-		await expect(row).toContainText(/Removed \d{2}\/\d{2}\/\d{4}/);
+		await expect(row).toContainText(/Removed \d{1,2} [A-Z][a-z]{2} \d{4}/);
 		await expect(row).not.toContainText("Workshop credit");
 	});
 
@@ -459,8 +459,8 @@ test.describe("Beginners' Workshop money", () => {
 
 		// The workshop-scope success refreshed the Manage page's data.
 		const people = page.getByRole("region", { name: "People", exact: true });
-		const place = people.getByRole("button", {
-			name: `${person.name} — Withdrawn`,
+		const place = people.getByTestId("person-row").filter({
+			has: page.getByRole("button", { name: `${person.name} — Withdrawn` }),
 		});
 		await expect(place).toContainText("Refund in progress");
 		await expect(
@@ -524,7 +524,12 @@ test.describe("Beginners' Workshop money", () => {
 		await expect(
 			page
 				.getByRole("region", { name: "People", exact: true })
-				.getByRole("button", { name: `${person.name} — Withdrawn` }),
+				.getByTestId("person-row")
+				.filter({
+					has: page.getByRole("button", {
+						name: `${person.name} — Withdrawn`,
+					}),
+				}),
 		).toContainText("Refunded manually");
 	});
 });

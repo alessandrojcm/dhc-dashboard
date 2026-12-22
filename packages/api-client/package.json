@@ -20,10 +20,11 @@
     "lint:fix": "oxlint --fix"
   },
   "devDependencies": {
-    "@hey-api/openapi-ts": "0.97.2",
-    "@oxlint/plugins": "1.78.0",
-    "oxlint": "^1.78.0",
-    "oxlint-tsgolint": "^7.0.2001"
+    "@hey-api/openapi-ts": "0.97.3",
+    "@oxlint/plugins": "1.98.0",
+    "oxlint": "^1.98.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "typescript": "^6.0.3"
   },
   "engines": {
     "node": ">=22.13.0"

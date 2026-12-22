@@ -99,15 +99,6 @@ defmodule Dhc.BeginnersWorkshops.CarriedFeesTest do
 
   defp email_types(intake), do: intake |> logs() |> Enum.map(& &1.email_type)
 
-  defp button_labels(%WaitlistEntry{email: email}) do
-    from(j in Oban.Job,
-      where: fragment("?->>'email'", j.args) == ^email,
-      order_by: [asc: j.id],
-      select: fragment("?->'data_variables'->>'BUTTON_LABEL'", j.args)
-    )
-    |> Repo.all()
-  end
-
   defp intake_of(workshop, person),
     do:
       Repo.one!(

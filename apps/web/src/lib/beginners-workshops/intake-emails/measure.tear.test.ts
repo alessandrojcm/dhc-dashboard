@@ -32,27 +32,24 @@ const marks = gen.array(mark, { maxLength: 2 });
 const name = gen.constantFrom("firstName", "venue");
 
 const inlineNode = gen.oneOf(
-	gen.tuple(text, marks).map(
-		([t, m]): IntakeEmailNode => ({
-			type: "text",
-			text: t,
-			marks: m,
-		}),
-	),
+	gen.tuple(text, marks).map(([t, m]): IntakeEmailNode => ({
+		type: "text",
+		text: t,
+		marks: m,
+	})),
 	gen.constant<IntakeEmailNode>({ type: "hardBreak" }),
-	gen.tuple(name, marks).map(
-		([n, m]): IntakeEmailNode => ({
-			type: "placeholder",
-			attrs: { name: n },
-			marks: m,
-		}),
-	),
+	gen.tuple(name, marks).map(([n, m]): IntakeEmailNode => ({
+		type: "placeholder",
+		attrs: { name: n },
+		marks: m,
+	})),
 );
 const inlines = gen.array(inlineNode, { maxLength: 3 });
 
-const paragraph = inlines.map(
-	(content): IntakeEmailNode => ({ type: "paragraph", content }),
-);
+const paragraph = inlines.map((content): IntakeEmailNode => ({
+	type: "paragraph",
+	content,
+}));
 const block = gen.recursive<IntakeEmailNode>(
 	gen.oneOf(
 		paragraph,

@@ -194,5 +194,178 @@ defmodule Dhc.Invitations.StripePaymentTest do
     assert_received :subscription_cancelled
   end
 
+  describe "complete/1 from a confirmation token" do
+    test "saves the method, then confirms both first invoices, reporting each step" do
+      stub_nothing_recorded()
+
+      StripeHTTPStub.expect("POST", "/v1/setup_intents", fn conn ->
+        params = StripeHTTPStub.form(conn)
+        assert params["confirmation_token"] == "ctoken_1"
+        assert params["metadata[acceptance_attempt_id]"] == "attempt-1"
+        stripe_json(conn, setup_intent())
+      end)
+
+      stub_subscriptions()
+      stub_payment_intents(%{"pi_monthly" => "succeeded", "pi_annual" => "succeeded"})
+
+      assert :ok = complete()
+
+      assert_received {:progress, %{"setup_intent_id" => "seti_1", "payment_method_id" => "pm_1"}}
+      assert_received {:progress, %{"monthly_subscription_id" => "sub_monthly"}}
+      assert_received {:progress, %{"monthly_confirmed" => true}}
+      assert_received {:progress, %{"annual_subscription_id" => "sub_annual"}}
+      assert_received {:progress, %{"annual_confirmed" => true}}
+      assert_received {:confirmed, "pi_monthly", "pm_1"}
+      assert_received {:confirmed, "pi_annual", "pm_1"}
+    end
+
+    test "resumes from what Stripe already holds for the attempt, creating nothing again" do
+      metadata = %{"acceptance_attempt_id" => "attempt-1"}
+
+      StripeHTTPStub.expect("GET", "/v1/setup_intents", fn conn ->
+        stripe_json(conn, list([Map.put(setup_intent(), "metadata", metadata)]))
+      end)
+
+      # No POST route is registered, so creating either subscription would raise.
+      subscriptions =
+        for kind <- ["monthly", "annual"] do
+          kind
+          |> paid_subscription()
+          |> Map.put("metadata", Map.put(metadata, "acceptance_kind", kind))
+        end
+
+      StripeHTTPStub.expect("GET", "/v1/subscriptions", &stripe_json(&1, list(subscriptions)))
+
+      for %{"id" => id} = subscription <- subscriptions,
+          do:
+            StripeHTTPStub.expect(
+              "GET",
+              "/v1/subscriptions/#{id}",
+              &stripe_json(&1, subscription)
+            )
+
+      assert :ok = complete()
+    end
+
+    test "a processing monthly debit still buys the annual, and stays pending" do
+      stub_nothing_recorded()
+      StripeHTTPStub.expect("POST", "/v1/setup_intents", &stripe_json(&1, setup_intent()))
+      stub_subscriptions()
+      stub_payment_intents(%{"pi_monthly" => "processing", "pi_annual" => "succeeded"})
+
+      assert {:pending, %{"payment_state" => "pending", "payment_intent_id" => "pi_monthly"}} =
+               complete()
+
+      assert_received {:progress, %{"annual_confirmed" => true}}
+    end
+
+    test "a refused monthly debit stops before the annual" do
+      stub_nothing_recorded()
+      StripeHTTPStub.expect("POST", "/v1/setup_intents", &stripe_json(&1, setup_intent()))
+      stub_subscriptions()
+      stub_payment_intents(%{"pi_monthly" => "canceled"})
+
+      assert {:pending, %{"payment_state" => "terminal", "payment_intent_id" => "pi_monthly"}} =
+               complete()
+
+      refute_received {:progress, %{"annual_subscription_id" => _}}
+    end
+
+    test "a setup intent the bank refused creates no subscription" do
+      stub_nothing_recorded()
+
+      StripeHTTPStub.expect(
+        "POST",
+        "/v1/setup_intents",
+        &stripe_json(&1, %{setup_intent() | "status" => "requires_payment_method"})
+      )
+
+      assert {:error, {:setup_intent_failed, "requires_payment_method"}} = complete()
+    end
+
+    test "losing the operation lease stops the next Stripe write" do
+      stub_nothing_recorded()
+
+      assert {:error, :stale_acceptance_operation} =
+               complete(fence: fn -> {:error, :stale_acceptance_operation} end)
+    end
+  end
+
+  defp complete(overrides \\ []) do
+    test_pid = self()
+
+    %{
+      customer_id: "cus_1",
+      confirmation_token: "ctoken_1",
+      attempt_id: "attempt-1",
+      progress: fn progress ->
+        send(test_pid, {:progress, progress})
+        :ok
+      end,
+      payment_plan: %{
+        monthly_price_id: "price_monthly",
+        annual_price_id: "price_annual",
+        coupon_id: nil,
+        migration?: false,
+        promotion_code_id: nil,
+        requirement: :paid
+      }
+    }
+    |> Map.merge(Map.new(overrides))
+    |> StripePayment.complete()
+  end
+
+  defp stub_nothing_recorded do
+    StripeHTTPStub.expect("GET", "/v1/setup_intents", &stripe_json(&1, list([])))
+    StripeHTTPStub.expect("GET", "/v1/subscriptions", &stripe_json(&1, list([])))
+  end
+
+  defp stub_subscriptions do
+    StripeHTTPStub.stub("POST", "/v1/subscriptions", fn conn ->
+      kind = StripeHTTPStub.form(conn)["metadata[acceptance_kind]"]
+
+      stripe_json(conn, %{
+        "id" => "sub_#{kind}",
+        "latest_invoice" => %{
+          "id" => "in_#{kind}",
+          "status" => "open",
+          "amount_due" => 1000,
+          "payments" => %{"data" => [%{"payment" => %{"payment_intent" => "pi_#{kind}"}}]}
+        }
+      })
+    end)
+  end
+
+  defp stub_payment_intents(outcomes) do
+    test_pid = self()
+
+    for {id, status} <- outcomes do
+      StripeHTTPStub.expect(
+        "GET",
+        "/v1/payment_intents/#{id}",
+        &stripe_json(&1, %{"id" => id, "status" => "requires_confirmation"})
+      )
+
+      StripeHTTPStub.expect("POST", "/v1/payment_intents/#{id}/confirm", fn conn ->
+        send(test_pid, {:confirmed, id, StripeHTTPStub.form(conn)["payment_method"]})
+        stripe_json(conn, %{"id" => id, "status" => status})
+      end)
+    end
+  end
+
+  defp paid_subscription(kind) do
+    %{
+      "id" => "sub_#{kind}",
+      "latest_invoice" => %{
+        "id" => "in_#{kind}",
+        "status" => "paid",
+        "payments" => %{"data" => []}
+      }
+    }
+  end
+
+  defp setup_intent, do: %{"id" => "seti_1", "status" => "succeeded", "payment_method" => "pm_1"}
+  defp list(data), do: %{"object" => "list", "data" => data, "has_more" => false}
+
   defp stripe_json(conn, body), do: StripeHTTPStub.json(conn, body)
 end

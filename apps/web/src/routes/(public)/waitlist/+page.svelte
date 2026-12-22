@@ -53,6 +53,14 @@ function setDateOfBirth(date: DateValue | undefined) {
 	}
 }
 
+// Without `enhance`, SvelteKit resets the form after every answered submission,
+// and a refusal is an answer: it would clear everything the person typed.
+const waitlistForm = submitWaitlist
+	.preflight(beginnersWaitlistSchema)
+	.enhance(async (form) => {
+		await form.submit();
+	});
+
 function isSocialMediaConsent(value: string): value is SocialMediaConsent {
 	return Object.values(SocialMediaConsent).some((consent) => consent === value);
 }
@@ -77,16 +85,15 @@ function isSocialMediaConsent(value: string): value is SocialMediaConsent {
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="overflow-auto max-h-[85svh]">
-		{#if submitWaitlist.result?.success}
+		{#if submitWaitlist.result?.ok}
 			<Alert.Root variant="success">
 				<CheckCircled class="h-4 w-4" />
-				<Alert.Description>{submitWaitlist.result.success}</Alert.Description>
+				<Alert.Description>
+					You have been added to the waitlist, we will be in contact soon!
+				</Alert.Description>
 			</Alert.Root>
 		{:else}
-			<form
-				{...submitWaitlist.preflight(beginnersWaitlistSchema)}
-				class="flex flex-col gap-4 items-stretch"
-			>
+			<form {...waitlistForm} class="flex flex-col gap-4 items-stretch">
 				<Field.Group>
 					<div class="flex gap-4 w-full justify-stretch">
 						<Field.Field class="flex-1">
@@ -354,6 +361,11 @@ function isSocialMediaConsent(value: string): value is SocialMediaConsent {
 					</Field.Set>
 				{/if}
 
+				{#if submitWaitlist.result && !submitWaitlist.result.ok}
+					<Alert.Root variant="destructive">
+						<Alert.Description>{submitWaitlist.result.error}</Alert.Description>
+					</Alert.Root>
+				{/if}
 				<Button type="submit">Submit</Button>
 			</form>
 		{/if}

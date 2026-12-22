@@ -4,24 +4,25 @@ import * as Tooltip from "#lib/components/ui/tooltip/index.js";
 import { Check, Copy, X } from "@lucide/svelte";
 import { fade } from "svelte/transition";
 
-const {
-	text,
-	label = "Copy",
-	size = "icon",
-	variant = "ghost",
-} = $props<{
+type Props = {
 	text: string;
 	label?: string;
-	size?: "sm" | "default" | "lg" | "icon" | null;
+	size?: "sm" | "default" | "lg" | "icon";
 	variant?:
 		| "ghost"
 		| "outline"
 		| "link"
 		| "default"
 		| "destructive"
-		| "secondary"
-		| null;
-}>();
+		| "secondary";
+};
+
+const {
+	text,
+	label = "Copy",
+	size = "icon",
+	variant = "ghost",
+}: Props = $props();
 
 let _isCopied: "copied" | "not-copied" | "error" = $state("not-copied");
 

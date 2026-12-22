@@ -623,7 +623,7 @@ function shortPrincipal(id: string) {
 </div>
 
 <style>
-/* Drag affordances shared with the sveltednd prototype (variant C). */
+/* Drag affordances shared with the containers page. */
 :global(.dragging) {
 	opacity: 0.55;
 }

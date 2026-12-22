@@ -10,7 +10,7 @@ defmodule Dhc.WorkshopCalendar.Store do
   import Ecto.Query
 
   alias Dhc.Repo
-  alias Dhc.WorkshopCalendar.{Event, Recipients}
+  alias Dhc.WorkshopCalendar.{Event, Recipient, Recipients}
   alias Dhc.WorkshopCalendar.Workers.SyncWorker
 
   @lease_seconds 120
@@ -178,6 +178,8 @@ defmodule Dhc.WorkshopCalendar.Store do
       persist(current, %{
         acknowledged: acknowledged,
         removal_completed: Keyword.get(opts, :removed, false) and not stale?,
+        settled_revision:
+          if(Keyword.get(opts, :settled, false) and not stale?, do: current.revision),
         lease_token: nil,
         lease_until: nil,
         attempts: 0,
@@ -262,13 +264,28 @@ defmodule Dhc.WorkshopCalendar.Store do
     result
   end
 
+  @doc "Sources a repair pass must look at besides the contexts' own current ones."
   def pending_sources do
     Repo.all(
       from(e in Event,
         where: not e.removal_completed,
+        where: is_nil(e.settled_revision) or e.settled_revision != e.revision,
         select: {e.source_kind, e.source_id, e.audience}
       )
     )
+  end
+
+  @doc """
+  Sources with nothing left to repair: removed for good, or ended and
+  reconciled at their current revision. Any later change moves the revision.
+  """
+  def concluded_sources do
+    from(e in Event,
+      where: e.removal_completed or e.settled_revision == e.revision,
+      select: {e.source_kind, e.source_id, e.audience}
+    )
+    |> Repo.all()
+    |> MapSet.new()
   end
 
   def unalerted_failures do
@@ -279,7 +296,19 @@ defmodule Dhc.WorkshopCalendar.Store do
     )
   end
 
-  def participant_events, do: Repo.all(from(e in Event, where: e.audience == "participant"))
+  @doc "Participant events with an active recipient whose failure nobody was told about."
+  def unalerted_recipient_events do
+    unalerted =
+      from(r in Recipient,
+        where:
+          r.event_id == parent_as(:event).id and r.active and not is_nil(r.failure) and
+            is_nil(r.alerted_at)
+      )
+
+    Repo.all(
+      from(e in Event, as: :event, where: e.audience == "participant" and exists(unalerted))
+    )
+  end
 
   def persist(event, attrs), do: event |> Ecto.Changeset.change(attrs) |> Repo.update!()
 

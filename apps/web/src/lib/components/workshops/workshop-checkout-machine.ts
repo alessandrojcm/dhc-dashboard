@@ -30,12 +30,10 @@ export type PaymentIntentCreated = {
 
 export type WorkshopCheckoutInput = {
 	workshopId: string;
-	customerId?: string;
 };
 
 export type WorkshopCheckoutContext = {
 	workshopId: string;
-	customerId: string | undefined;
 	clientSecret: string | undefined;
 	paymentIntentId: string | undefined;
 	failure: CheckoutFailure | undefined;
@@ -66,7 +64,6 @@ export type WorkshopCheckoutImplementations = {
 	loadStripe: () => Promise<void>;
 	createPaymentIntent: (input: {
 		workshopId: string;
-		customerId: string | undefined;
 	}) => Promise<PaymentIntentCreated>;
 	preparePaymentElement: (input: { clientSecret: string }) => Promise<void>;
 	confirmPayment: () => Promise<void>;
@@ -104,7 +101,7 @@ export const workshopCheckoutMachine = setup({
 		}),
 		createPaymentIntent: fromPromise<
 			PaymentIntentCreated,
-			{ workshopId: string; customerId: string | undefined }
+			{ workshopId: string }
 		>(async () => {
 			throw new Error("createPaymentIntent must be provided by the host");
 		}),
@@ -143,7 +140,6 @@ export const workshopCheckoutMachine = setup({
 	id: "workshopCheckout",
 	context: ({ input }) => ({
 		workshopId: input.workshopId,
-		customerId: input.customerId,
 		clientSecret: undefined,
 		paymentIntentId: undefined,
 		failure: undefined,
@@ -173,7 +169,6 @@ export const workshopCheckoutMachine = setup({
 				src: "createPaymentIntent",
 				input: ({ context }) => ({
 					workshopId: context.workshopId,
-					customerId: context.customerId,
 				}),
 				onDone: {
 					target: "preparingPaymentElement",

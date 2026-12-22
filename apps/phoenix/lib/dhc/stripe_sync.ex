@@ -163,31 +163,46 @@ defmodule Dhc.StripeSync do
   where `subscriptions` maps `customer_id` → list of subscriptions,
   or `{:error, reason}`.
   """
-  @spec fetch_latest_subscriptions([String.t()], MapSet.t(String.t())) ::
+  @spec fetch_latest_subscriptions([String.t()], MapSet.t(String.t()), String.t() | nil) ::
           {:ok, %{subscriptions: %{String.t() => [map()]}, scanned: non_neg_integer()}}
           | {:error, term()}
-  def fetch_latest_subscriptions(price_ids, target_customer_ids) do
+  def fetch_latest_subscriptions(price_ids, target_customer_ids, customer_id \\ nil) do
     Logger.info("[stripe-sync] Fetching Stripe subscriptions for target customers",
       target_customers: MapSet.size(target_customer_ids),
       price_ids: price_ids
     )
 
-    Enum.reduce_while(price_ids, {:ok, %{subscriptions: %{}, scanned: 0}}, fn price_id,
-                                                                              {:ok,
-                                                                               %{
-                                                                                 subscriptions:
-                                                                                   acc,
-                                                                                 scanned: scanned
-                                                                               }} ->
-      case paginate_subscriptions(price_id, target_customer_ids, acc, scanned, nil) do
-        {:ok, result} -> {:cont, {:ok, result}}
-        {:error, reason} -> {:halt, {:error, reason}}
-      end
+    Enum.reduce_while(price_ids, {:ok, %{subscriptions: %{}, scanned: 0}}, fn
+      price_id, {:ok, %{subscriptions: acc, scanned: scanned}} ->
+        case paginate_subscriptions(
+               price_id,
+               target_customer_ids,
+               acc,
+               scanned,
+               nil,
+               customer_id
+             ) do
+          {:ok, result} -> {:cont, {:ok, result}}
+          {:error, reason} -> {:halt, {:error, reason}}
+        end
     end)
   end
 
-  defp paginate_subscriptions(price_id, target_customer_ids, acc, scanned, starting_after) do
-    case list_subscriptions(price_id, starting_after) do
+  # A webhook names one customer; listing every membership subscription to keep
+  # one customer's would cost the whole scan per event. Bulk runs (the nightly
+  # sync, a backfill) scan.
+  defp only_customer([customer_id]), do: customer_id
+  defp only_customer(_customer_ids), do: nil
+
+  defp paginate_subscriptions(
+         price_id,
+         target_customer_ids,
+         acc,
+         scanned,
+         starting_after,
+         customer_id
+       ) do
+    case list_subscriptions(price_id, starting_after, customer_id) do
       {:ok, %{"data" => data, "has_more" => has_more}} ->
         new_acc =
           Enum.reduce(data, acc, &collect_target_subscription(&1, &2, target_customer_ids))
@@ -196,7 +211,15 @@ defmodule Dhc.StripeSync do
 
         if has_more and data != [] do
           last_id = List.last(data)["id"]
-          paginate_subscriptions(price_id, target_customer_ids, new_acc, new_scanned, last_id)
+
+          paginate_subscriptions(
+            price_id,
+            target_customer_ids,
+            new_acc,
+            new_scanned,
+            last_id,
+            customer_id
+          )
         else
           Logger.info("[stripe-sync] Completed Stripe subscription scan for price #{price_id}",
             scanned: new_scanned,
@@ -241,16 +264,25 @@ defmodule Dhc.StripeSync do
   @doc """
   Lists one page (up to 100) of subscriptions on `price_id`, in every status,
   with each latest invoice expanded. `starting_after` is the pagination
-  cursor (the last subscription id of the previous page) or `nil`.
+  cursor (the last subscription id of the previous page) or `nil`; a
+  `customer_id` narrows the list to that customer.
 
   Errors are `Dhc.Stripe.Client`'s: `{:stripe_api, status, body}`,
   `{:http_error, exception}` or `:stripe_key_not_configured`.
   """
-  @spec list_subscriptions(String.t(), String.t() | nil) :: {:ok, map()} | {:error, term()}
-  def list_subscriptions(price_id, starting_after \\ nil) do
+  @spec list_subscriptions(String.t(), String.t() | nil, String.t() | nil) ::
+          {:ok, map()} | {:error, term()}
+  def list_subscriptions(price_id, starting_after \\ nil, customer_id \\ nil) do
     opts = [status: "all", price: price_id, limit: 100, expand: [@subscriptions_expand]]
-    Operations.get_subscriptions(%{}, put_cursor(opts, starting_after))
+
+    Operations.get_subscriptions(
+      %{},
+      opts |> put_cursor(starting_after) |> put_customer(customer_id)
+    )
   end
+
+  defp put_customer(opts, nil), do: opts
+  defp put_customer(opts, customer_id), do: Keyword.put(opts, :customer, customer_id)
 
   defp put_cursor(opts, nil), do: opts
   defp put_cursor(opts, starting_after), do: Keyword.put(opts, :starting_after, starting_after)
@@ -280,8 +312,8 @@ defmodule Dhc.StripeSync do
   customer is marked inactive with the Inactivity Reason derived from all of
   their subscriptions.
 
-  Pause detection is unchanged: `pause_collection` on any subscription with
-  complete price coverage resolves the member to paused.
+  With complete price coverage, `pause_collection` on any covering
+  subscription resolves the member to paused.
 
   Returns `{:ok, action}` where action is `:inactive`, `:paused`, `:active`,
   or `:unchanged`. Returns `{:error, reason}` if the database write fails.
@@ -308,7 +340,9 @@ defmodule Dhc.StripeSync do
 
     missing_price_ids = price_ids -- covered_price_ids
 
-    has_paused = Enum.any?(subscriptions, &(Map.get(&1, "pause_collection") != nil))
+    # Only a covering subscription can pause the member: a cancelled one keeps
+    # its last `pause_collection` forever (see `Dhc.Membership`).
+    paused_sub = Enum.find(covering_subs, &(Map.get(&1, "pause_collection") != nil))
 
     cond do
       missing_price_ids != [] ->
@@ -327,8 +361,7 @@ defmodule Dhc.StripeSync do
           InactivityReason.derive(subscriptions, missing_price_ids)
         )
 
-      has_paused ->
-        paused_sub = Enum.find(subscriptions, &(Map.get(&1, "pause_collection") != nil))
+      paused_sub != nil ->
         mark_paused(customer_id, paused_sub)
 
       true ->
@@ -508,7 +541,7 @@ defmodule Dhc.StripeSync do
   4. Syncs each customer individually
   5. Returns a summary of outcomes
   """
-  @spec run_sync([String.t()] | nil) :: {:ok, sync_summary()} | {:error, term()}
+  @spec run_sync([String.t()] | nil) :: {:ok, sync_summary() | :no_targets} | {:error, term()}
   def run_sync(customer_ids \\ nil) do
     Logger.info("[stripe-sync] Starting stripe sync batch",
       manual_customer_ids_provided: customer_ids != nil and customer_ids != [],
@@ -520,13 +553,22 @@ defmodule Dhc.StripeSync do
          {:ok, price_ids} <- get_membership_price_ids(),
          target_set <- MapSet.new(target_ids),
          {:ok, %{subscriptions: subscriptions, scanned: scanned}} <-
-           fetch_latest_subscriptions(price_ids, target_set) do
+           fetch_latest_subscriptions(price_ids, target_set, only_customer(customer_ids)) do
       summary = sync_all_customers(target_ids, subscriptions, scanned, price_ids)
       {:ok, summary}
     else
+      {:ok, :no_targets} = nothing_to_sync ->
+        nothing_to_sync
+
       {:error, reason} = error ->
         Logger.error("[stripe-sync] Batch sync failed: #{inspect(reason)}")
-        Sentry.capture_exception(reason)
+
+        # Reasons are plain terms, which `Sentry.capture_exception/2` raises on.
+        Sentry.capture_message("[stripe-sync] Batch sync failed",
+          level: :error,
+          extra: %{reason: inspect(reason)}
+        )
+
         error
     end
   end

@@ -19,7 +19,6 @@ import type {
 	BeginnersWorkshopSettingsRequest,
 	BeginnersWorkshopStaffRequest,
 	BeginnersWorkshopWithdrawRequest,
-	WaitlistEntryCreateRequest,
 } from "@dhc/api-client";
 import * as v from "valibot";
 import {
@@ -28,12 +27,10 @@ import {
 } from "#lib/beginners-workshops/console.js";
 import { OFFER_PRONOUN_VALUES } from "#lib/beginners-workshops/offer-pronouns.js";
 import { destinationBody } from "#lib/destinations.js";
-import { waitlistRegistrationEntries } from "#lib/schemas/beginnersWaitlist.js";
 import {
 	civilDate,
 	destinationEntries,
 	euroAmountInCents,
-	guardianRules,
 	optionalCivilDate,
 	optionalPrincipalId,
 	principalIds,
@@ -332,28 +329,6 @@ export const cancelWorkshopSchema = v.pipe(
 		body: (reason ? { reason } : {}) satisfies BeginnersWorkshopCancelRequest,
 	})),
 );
-
-const newPersonEntries = { id: workshopId, ...waitlistRegistrationEntries };
-
-/**
- * ALE-384: "Not on the Waitlist? Add them" — the public registration form,
- * sent through the staff path (works while registration is closed), then the
- * same Fast-track. The output body is the registration request.
- */
-export const fastTrackNewPersonSchema = v.pipe(
-	v.object(newPersonEntries),
-	...guardianRules<
-		v.InferOutput<v.ObjectSchema<typeof newPersonEntries, undefined>>
-	>(),
-	v.transform(({ id, ...body }) => ({
-		id,
-		body: body satisfies WaitlistEntryCreateRequest,
-	})),
-);
-
-export type FastTrackNewPersonInput = v.InferInput<
-	typeof fastTrackNewPersonSchema
->;
 
 const refundId = v.pipe(v.string(), v.uuid("Unknown refund."));
 

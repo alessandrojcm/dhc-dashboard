@@ -7,43 +7,6 @@ defmodule DhcWeb.StripeWebhooksControllerTest do
   @secret "whsec_test_signing_key_for_webhook_verification"
 
   describe "POST /api/webhooks/stripe" do
-    test "Checkout return URLs never expose Intake credentials in request logs", %{conn: conn} do
-      token = "intake-credential-must-not-be-logged"
-
-      payload =
-        Jason.encode!(%{
-          "id" => "evt_private_checkout",
-          "type" => "checkout.session.expired",
-          "data" => %{
-            "object" => %{
-              "id" => "cs_unknown",
-              "success_url" => "https://127.0.0.1:5173/beginners/intake/#{token}",
-              "cancel_url" => "https://127.0.0.1:5173/beginners/intake/#{token}"
-            }
-          }
-        })
-
-      Logger.put_process_level(self(), :debug)
-      on_exit(fn -> Logger.delete_process_level(self()) end)
-
-      logs =
-        ExUnit.CaptureLog.capture_log([level: :debug], fn ->
-          response =
-            conn
-            |> Plug.Conn.put_req_header("content-type", "application/json")
-            |> Plug.Conn.put_req_header(
-              "stripe-signature",
-              StripeWebhook.generate_test_signature(payload, @secret)
-            )
-            |> post("/api/webhooks/stripe", payload)
-
-          assert json_response(response, 200)["data"]["received"]
-        end)
-
-      assert logs =~ "Parameters:"
-      refute logs =~ token
-    end
-
     test "returns 200 and enqueues job for a valid signature", %{conn: conn} do
       payload =
         Jason.encode!(%{
@@ -276,5 +239,52 @@ defmodule DhcWeb.StripeWebhooksControllerTest do
                "evt_dup_002"
              ]
     end
+  end
+end
+
+defmodule DhcWeb.StripeWebhooksLoggingTest do
+  # Not async: it raises the global log level to see what is logged.
+  use DhcWeb.ConnCase, async: false
+
+  alias Dhc.Stripe.Webhook, as: StripeWebhook
+
+  @secret "whsec_test_signing_key_for_webhook_verification"
+
+  test "Checkout return URLs never expose Intake credentials in request logs", %{conn: conn} do
+    token = "intake-credential-must-not-be-logged"
+
+    payload =
+      Jason.encode!(%{
+        "id" => "evt_private_checkout",
+        "type" => "checkout.session.expired",
+        "data" => %{
+          "object" => %{
+            "id" => "cs_unknown",
+            "success_url" => "https://127.0.0.1:5173/beginners/intake/#{token}",
+            "cancel_url" => "https://127.0.0.1:5173/beginners/intake/#{token}"
+          }
+        }
+      })
+
+    level = Logger.level()
+    Logger.configure(level: :debug)
+    on_exit(fn -> Logger.configure(level: level) end)
+
+    logs =
+      ExUnit.CaptureLog.capture_log([level: :debug], fn ->
+        response =
+          conn
+          |> Plug.Conn.put_req_header("content-type", "application/json")
+          |> Plug.Conn.put_req_header(
+            "stripe-signature",
+            StripeWebhook.generate_test_signature(payload, @secret)
+          )
+          |> post("/api/webhooks/stripe", payload)
+
+        assert json_response(response, 200)["data"]["received"]
+      end)
+
+    assert logs =~ "Parameters:"
+    refute logs =~ token
   end
 end

@@ -41,6 +41,8 @@ const queryClient = useQueryClient();
 const attendeesQuery = createQuery(() => ({
 	...workshopsAttendeesOptions({ path: { id: workshopId } }),
 	initialData: data.attendeesResponse,
+	// The server just read this; check-ins and refunds invalidate it at once.
+	staleTime: 30_000,
 }));
 
 const payload = $derived(attendeesQuery.data?.data);
@@ -200,7 +202,6 @@ function formatWorkshopDate(startDate?: string | null) {
 		<AttendeeManager
 			{attendees}
 			{refunds}
-			{workshop}
 			{workshopId}
 			onAttendanceUpdated={invalidateAttendees}
 			onRefundProcessed={invalidateAttendees}

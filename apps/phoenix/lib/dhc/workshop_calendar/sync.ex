@@ -6,6 +6,9 @@ defmodule Dhc.WorkshopCalendar.Sync do
   of tombstoned IDs advance a durable generation first. ETags fence updates
   and deletions against Google-side changes; the local lease/revision fences
   acknowledgments against concurrent drivers and source transactions.
+
+  An ended event that needs nothing more is finished as settled, which takes it
+  out of the repair pass until its revision moves.
   """
   alias Dhc.BeginnersWorkshops
   alias Dhc.ClubCalendar
@@ -83,6 +86,12 @@ defmodule Dhc.WorkshopCalendar.Sync do
     end
   end
 
+  defp known?(event), do: not is_nil(event.acknowledged)
+
+  # A never-acknowledged insert may still arrive, so keep looking for it.
+  defp settled_absence?(event, reason),
+    do: reason == :gone or not event.create_requested or known?(event)
+
   defp absent_source(event, source, reason, clock) do
     definitive? = reason == :gone or not event.create_requested
 
@@ -102,12 +111,15 @@ defmodule Dhc.WorkshopCalendar.Sync do
         finish(event, nil, source, clock, removed: true)
 
       WorkshopCalendar.ended?(source, clock) ->
-        finish(event, event.acknowledged, source, clock, privacy_removed: definitive?)
+        finish(event, event.acknowledged, source, clock,
+          privacy_removed: definitive?,
+          settled: settled_absence?(event, reason)
+        )
 
       no_places?(event, source) ->
         finish(event, event.acknowledged, source, clock, privacy_removed: definitive?)
 
-      reason == :gone or not is_nil(event.acknowledged) ->
+      reason == :gone or known?(event) ->
         with {:ok, next} <- Store.next_generation(event) do
           # Keep the new ownership identity through failure/release as well.
           conclude(next, create(next, source, clock), clock)
@@ -163,7 +175,7 @@ defmodule Dhc.WorkshopCalendar.Sync do
 
       WorkshopCalendar.ended?(source, clock) and source.status != "cancelled" and
           event.audience == "committee" ->
-        finish(event, event.acknowledged, source, clock)
+        finish(event, event.acknowledged, source, clock, settled: true)
 
       true ->
         update_if_changed(event, source, observed, clock)
@@ -182,7 +194,10 @@ defmodule Dhc.WorkshopCalendar.Sync do
            Roster.reconcile(event, source, observed, desired_event(event, source), clock, fn ->
              mutation_allowed(event, source, clock, true)
            end) do
-      finish(event, acknowledged, source, clock, privacy_removed: true)
+      finish(event, acknowledged, source, clock,
+        privacy_removed: true,
+        settled: WorkshopCalendar.ended?(source, clock)
+      )
     end
   end
 
@@ -190,7 +205,7 @@ defmodule Dhc.WorkshopCalendar.Sync do
     desired = desired_event(event, source)
 
     if matches?(observed, desired) do
-      finish(event, desired, source, clock)
+      finish(event, desired, source, clock, settled: WorkshopCalendar.ended?(source, clock))
     else
       body =
         if Map.get(observed, "attendees", []) == [] and
@@ -204,7 +219,7 @@ defmodule Dhc.WorkshopCalendar.Sync do
              Google.update(event.calendar_id, event.event_id, body, etag,
                before_mutation: fn -> mutation_allowed(event, source, clock) end
              ) do
-        finish(event, desired, source, clock)
+        finish(event, desired, source, clock, settled: WorkshopCalendar.ended?(source, clock))
       end
     end
   end

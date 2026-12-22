@@ -285,8 +285,14 @@ defmodule Dhc.Members do
       end
     end)
     |> case do
-      {:ok, member} -> {:ok, member}
-      {:error, reason} -> {:error, reason}
+      {:ok, {previous, member}} ->
+        # After the commit: a Stripe round trip must not hold a pooled
+        # connection and the profile row locks, nor run for a rolled-back edit.
+        maybe_echo_customer_to_stripe(previous, member, attrs)
+        {:ok, member}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   rescue
     _e in Postgrex.Error -> {:error, :invalid_payload}
@@ -303,8 +309,7 @@ defmodule Dhc.Members do
     with {:ok, _user_profile} <- update_user_profile(user_profile, attrs),
          {:ok, _member_profile} <- update_member_profile(member_profile, attrs),
          {:ok, member} <- get_member(member_id) do
-      maybe_echo_customer_to_stripe(current, member, attrs)
-      member
+      {current, member}
     else
       {:error, %Ecto.Changeset{} = changeset} -> Repo.rollback(changeset)
       {:error, :not_found} -> Repo.rollback(:not_found)

@@ -3,7 +3,7 @@ defmodule DhcWeb.AuthSessionControllerTest do
 
   import Dhc.AuthFixtures
   import ExUnit.CaptureLog
-  alias Dhc.Auth.{ExternalIdentity, PrincipalToken}
+  alias Dhc.Auth.PrincipalToken
   alias Dhc.Repo
 
   import Ecto.Query

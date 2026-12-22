@@ -4,6 +4,7 @@ defmodule Dhc.TrainingCalendar.SyncWorkerTest do
 
   alias Dhc.TrainingCalendar
   alias Dhc.TrainingCalendar.Google
+  alias Dhc.TrainingCalendar.Lease
   alias Dhc.TrainingCalendar.Workers.SyncWorker
 
   setup do
@@ -66,6 +67,27 @@ defmodule Dhc.TrainingCalendar.SyncWorkerTest do
     job = %{cron_job(~U[2026-07-10 02:30:00Z]) | attempt: 2}
     assert :ok = SyncWorker.perform(job)
     assert_received :sync_read
+  end
+
+  test "a pass whose lease is taken looks again later, and takes over an expired lease" do
+    lease =
+      Repo.insert!(%Lease{
+        calendar_id: "training@example.com",
+        token: Ecto.UUID.generate(),
+        leased_until: DateTime.add(DateTime.utc_now(), 5, :minute)
+      })
+
+    assert {:snooze, _seconds} = perform_job(SyncWorker, %{})
+    refute_received :sync_read
+
+    lease
+    |> Ecto.Changeset.change(leased_until: DateTime.add(DateTime.utc_now(), -1, :second))
+    |> Repo.update!()
+
+    snoozed = %{cron_job(~U[2026-07-10 02:30:00Z]) | meta: %{"cron" => true, "snoozed" => 1}}
+    assert :ok = SyncWorker.perform(snoozed)
+    assert_received :sync_read
+    assert Repo.all(Lease) == []
   end
 
   test "manual jobs use the same reconciliation without a cron time gate" do

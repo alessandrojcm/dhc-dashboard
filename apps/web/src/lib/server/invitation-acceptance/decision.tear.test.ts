@@ -59,29 +59,27 @@ const view = gen
 const result = gen.oneOf(
 	view,
 	view,
-	gen.tuple(errorStatus, detail).map(
-		([httpStatus, d]): AcceptanceApiResult => ({
+	gen
+		.tuple(errorStatus, detail)
+		.map(([httpStatus, d]): AcceptanceApiResult => ({
 			kind: "rejected",
 			httpStatus,
 			detail: d,
-		}),
-	),
+		})),
 	gen
 		.tuple(gen.constantFrom("timeout" as const, "network" as const), detail)
-		.map(
-			([reason, d]): AcceptanceApiResult => ({
-				kind: "unavailable",
-				reason,
-				detail: d,
-			}),
-		),
-	gen.tuple(gen.constantFrom(200, 204), detail).map(
-		([httpStatus, d]): AcceptanceApiResult => ({
+		.map(([reason, d]): AcceptanceApiResult => ({
+			kind: "unavailable",
+			reason,
+			detail: d,
+		})),
+	gen
+		.tuple(gen.constantFrom(200, 204), detail)
+		.map(([httpStatus, d]): AcceptanceApiResult => ({
 			kind: "unexpected_response",
 			httpStatus,
 			detail: d,
-		}),
-	),
+		})),
 );
 
 const isRestartAnswer = (r: AcceptanceApiResult) =>

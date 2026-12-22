@@ -11,7 +11,7 @@ defmodule DhcWeb.InventoryContainersControllerTest do
   domain logic is covered by `Dhc.InventoryTest`.
   """
 
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   alias Dhc.Repo
   alias DhcWeb.OpenApiVerifier
@@ -28,17 +28,14 @@ defmodule DhcWeb.InventoryContainersControllerTest do
   @read_roles ~w(member quartermaster admin president)
 
   setup do
-    original =
-      OpenApiVerifier.install(
-        actor_id: @actor_id,
-        roles: ~w(quartermaster admin president member)
-      )
+    OpenApiVerifier.install(
+      actor_id: @actor_id,
+      roles: ~w(quartermaster admin president member)
+    )
 
     # Stand up the auth.users row the JWT `sub` resolves to. All roles share
     # the same synthetic user; RBAC is about the JWT role list, not the user.
     insert_user!(@actor_id, "inv-actor@example.com")
-
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
 
     :ok
   end

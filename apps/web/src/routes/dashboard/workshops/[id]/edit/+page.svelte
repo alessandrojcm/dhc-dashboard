@@ -7,7 +7,7 @@ import { resolve } from "$app/paths";
 const { data } = $props();
 
 function handleSuccess() {
-	setTimeout(() => goto(resolve("dashboard/workshops")), 2000);
+	goto(resolve("dashboard/workshops"));
 }
 </script>
 
@@ -19,12 +19,14 @@ function handleSuccess() {
 		>
 	</div>
 
-	<WorkshopForm
-		mode="edit"
-		initialData={data.initialData}
-		onSuccess={handleSuccess}
-		priceEditingDisabled={data.priceEditingDisabled}
-		workshopStatus={data.workshop.status}
-		workshopEditable={data.workshopEditable}
-	/>
+	{#key data.workshop.id}
+		<WorkshopForm
+			mode="edit"
+			initialData={data.initialData}
+			onSuccess={handleSuccess}
+			priceEditingDisabled={data.priceEditingDisabled}
+			workshopStatus={data.workshop.status}
+			workshopEditable={data.workshopEditable}
+		/>
+	{/key}
 </div>

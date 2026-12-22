@@ -214,7 +214,7 @@ test.describe("Workshop Management", () => {
 				if (projectedWorkshop) {
 					Object.assign(projectedWorkshop, {
 						pendingRegistrationCount: 0,
-						confirmedRegistrationCount: 0,
+						confirmedRegistrationCount: 3,
 						registrationCount: 3,
 						placesRemaining: 0,
 						isAtCapacity: true,
@@ -232,10 +232,11 @@ test.describe("Workshop Management", () => {
 			await expect(
 				workshopCard.getByText("3 / 3", { exact: true }),
 			).toBeVisible();
-			await expect(workshopCard.getByRole("progressbar")).toHaveAttribute(
-				"aria-valuenow",
-				"100",
-			);
+			await expect(
+				workshopCard.getByRole("img", {
+					name: "3 confirmed, 0 pending, 0 free of 3 places",
+				}),
+			).toBeVisible();
 
 			const dialog = await openWorkshopModal(page, title);
 			await expect(dialog.getByText("3 / 3", { exact: true })).toBeVisible();
@@ -245,10 +246,11 @@ test.describe("Workshop Management", () => {
 					.locator("..")
 					.getByText("0", { exact: true }),
 			).toBeVisible();
-			await expect(dialog.getByRole("progressbar")).toHaveAttribute(
-				"aria-valuenow",
-				"100",
-			);
+			await expect(
+				dialog.getByRole("img", {
+					name: "3 confirmed, 0 pending, 0 free of 3 places",
+				}),
+			).toBeVisible();
 		});
 
 		test("formats prices correctly in the modal", async ({ page, context }) => {

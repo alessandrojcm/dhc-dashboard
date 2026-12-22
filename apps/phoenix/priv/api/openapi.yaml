@@ -1203,6 +1203,9 @@ paths:
       description: |
         Permanently deletes the requested invitations. Missing invitation ids
         are ignored, matching the dashboard's previous service-layer behavior.
+        An acceptance that has not reached payment is discarded with its
+        invitation; once payment has started, or the person has joined, the
+        whole request is refused with 409 and nothing is deleted.
 
         Requires a Supabase JWT whose `app_metadata.roles` includes one of:
         `president`, `admin`, or `committee_coordinator`.
@@ -1231,6 +1234,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: Authenticated user lacks an invitation admin role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Payment has started, or the person has joined, for at least one invitation
           content:
             application/json:
               schema:
@@ -13010,9 +13019,57 @@ components:
         status:
           $ref: "#/components/schemas/RegistrationStatus"
       description: |
+        A registration for a Workshop, as a registration command returns it.
+    WorkshopRefundEligibility:
+      type: object
+      required:
+        - eligible
+        - reason
+        - deadline
+      properties:
+        eligible:
+          type: boolean
+          description: Whether a refund can be requested for the registration now.
+        reason:
+          type: string
+          nullable: true
+          enum:
+            - registration_not_found
+            - already_refunded
+            - workshop_finished
+            - not_paid
+            - deadline_passed
+            - already_requested
+            - null
+          description: Why a refund cannot be requested; null when it can.
+        deadline:
+          type: string
+          format: date-time
+          nullable: true
+          description: The last instant a refund can be requested; null when the Workshop has no refund window.
+      description: |
+        Advisory refund eligibility, from the same rule the refund and
+        cancellation commands apply under their locks.
+    WorkshopCurrentUserRegistration:
+      type: object
+      required:
+        - id
+        - status
+        - refundEligibility
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/RegistrationStatus"
+        refundEligibility:
+          $ref: "#/components/schemas/WorkshopRefundEligibility"
+      description: |
         The authenticated member's own registration for a Workshop. Exposed only
         as the current user's state (`currentUserRegistration`) on the
         member-safe collection — never as a list of other members' registrations.
+        When the member registered more than once, the registration holding a
+        place, then the newest.
     WorkshopRegistrationPaymentIntentRequest:
       type: object
       additionalProperties: false
@@ -13704,7 +13761,7 @@ components:
           description: Whether the authenticated member expressed interest in this Workshop.
         currentUserRegistration:
           allOf:
-            - $ref: "#/components/schemas/WorkshopRegistration"
+            - $ref: "#/components/schemas/WorkshopCurrentUserRegistration"
           nullable: true
           description: The authenticated member's registration for this Workshop, or null.
       description: |
@@ -13758,6 +13815,7 @@ components:
         - currency
         - registeredAt
         - participant
+        - refundEligibility
       properties:
         id:
           type: string
@@ -13804,6 +13862,8 @@ components:
           nullable: true
         participant:
           $ref: "#/components/schemas/WorkshopParticipant"
+        refundEligibility:
+          $ref: "#/components/schemas/WorkshopRefundEligibility"
     WorkshopAttendanceUpdate:
       type: object
       required:

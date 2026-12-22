@@ -8,9 +8,9 @@ defmodule Dhc.TrainingCalendar do
   insert before Google is called, so a lost response cannot lose revocation.
   Acknowledged rules are removed only with their unchanged Google ETag.
 
-  One session advisory lock serializes passes across nodes. It holds a checked
-  out connection, but no database transaction, during bounded Google I/O. Do
-  not call this operation inside a transaction or through transaction pooling.
+  A leased row (`Dhc.TrainingCalendar.Lease`) serializes passes across nodes
+  without holding a connection or transaction during bounded Google I/O. Do
+  not call this operation inside a transaction.
   """
 
   import Ecto.Query
@@ -20,6 +20,7 @@ defmodule Dhc.TrainingCalendar do
   alias Dhc.Repo
   alias Dhc.TrainingCalendar.Google
   alias Dhc.TrainingCalendar.Grant
+  alias Dhc.TrainingCalendar.Lease
 
   @doc "Reconciles current eligibility, not a roster copied into a job. Disabled by default."
   @spec sync() :: {:ok, map() | :disabled | :busy} | {:error, atom() | map()}
@@ -60,23 +61,7 @@ defmodule Dhc.TrainingCalendar do
     if Repo.in_transaction?() do
       {:error, :transaction_not_allowed}
     else
-      Repo.checkout(fn -> with_session_lock(calendar_id, fun) end, timeout: :timer.minutes(30))
-    end
-  end
-
-  defp with_session_lock(calendar_id, fun) do
-    key = "dhc:training-calendar:" <> calendar_id
-
-    case Repo.query!("SELECT pg_try_advisory_lock(hashtextextended($1, 0))", [key]).rows do
-      [[true]] ->
-        try do
-          fun.()
-        after
-          Repo.query!("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [key])
-        end
-
-      [[false]] ->
-        {:ok, :busy}
+      Lease.run(calendar_id, fun)
     end
   end
 

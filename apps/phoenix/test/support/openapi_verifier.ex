@@ -5,6 +5,9 @@ defmodule DhcWeb.OpenApiVerifier do
   Tests call `install/1` instead of nesting a `Verifier` module. Tokens of
   the form `<role>-token` resolve through the installed spec; anything else
   is `{:error, :invalid_token}` unless listed under `:tokens`.
+
+  The spec belongs to the test process (Tasks it starts see it too), so
+  suites that install one may run `async: true`.
   """
 
   @type claims :: %{
@@ -14,24 +17,9 @@ defmodule DhcWeb.OpenApiVerifier do
           required(:raw) => map()
         }
 
-  @spec install(keyword()) :: term()
+  @spec install(keyword()) :: :ok
   def install(opts) when is_list(opts) do
-    original = Application.get_env(:dhc, :auth_verifier)
-    Application.put_env(:dhc, :openapi_verifier, Map.new(opts))
-    Application.put_env(:dhc, :auth_verifier, __MODULE__)
-    original
-  end
-
-  @spec restore(term()) :: :ok
-  def restore(original) do
-    Application.delete_env(:dhc, :openapi_verifier)
-
-    if original do
-      Application.put_env(:dhc, :auth_verifier, original)
-    else
-      Application.delete_env(:dhc, :auth_verifier)
-    end
-
+    Process.put(__MODULE__, Map.new(opts))
     :ok
   end
 
@@ -110,8 +98,14 @@ defmodule DhcWeb.OpenApiVerifier do
     {:ok, %{sub: Ecto.UUID.generate(), email: email, roles: roles, raw: %{}}}
   end
 
-  # Process-wide Application env. Safe only while every suite that
-  # calls `install/1` is `async: false` — a parallel suite would race
-  # the spec and see another test's tokens.
-  defp spec, do: Application.get_env(:dhc, :openapi_verifier, %{})
+  defp spec do
+    Enum.find_value([self() | Process.get(:"$callers", [])], %{}, fn pid ->
+      with {:dictionary, dictionary} <- Process.info(pid, :dictionary),
+           {__MODULE__, spec} <- List.keyfind(dictionary, __MODULE__, 0) do
+        spec
+      else
+        _ -> nil
+      end
+    end)
+  end
 end

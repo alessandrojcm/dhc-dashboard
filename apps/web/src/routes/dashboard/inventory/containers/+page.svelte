@@ -1,4 +1,5 @@
 <script lang="ts">
+import { onDestroy } from "svelte";
 import { createMutation, createQuery } from "@tanstack/svelte-query";
 import {
 	type InventoryContainer,
@@ -10,8 +11,9 @@ import {
 } from "@dhc/api-client";
 import { saveContainer } from "./data.remote";
 import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
+import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 import { Badge } from "#lib/components/ui/badge/index.js";
-import { Button } from "#lib/components/ui/button/index.js";
+import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
 import { Input } from "#lib/components/ui/input/index.js";
 import { Label } from "#lib/components/ui/label/index.js";
 import * as Select from "#lib/components/ui/select/index.js";
@@ -48,8 +50,17 @@ let editorOpen = $state(false);
 let editorTrigger = $state<HTMLButtonElement | HTMLAnchorElement>();
 let saveSucceeded = $state(false);
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
-const desktopContainerForm = saveContainer.for("desktop");
-const mobileContainerForm = saveContainer.for("mobile");
+onDestroy(() => clearTimeout(saveTimer));
+// A new session for everything the editor opens on: a remote form keeps its
+// last issues and `result`, so each session gets forms of its own.
+let editorSession = $state(0);
+const desktopContainerForm = $derived(
+	saveContainer.for(`desktop-${editorSession}`),
+);
+const mobileContainerForm = $derived(
+	saveContainer.for(`mobile-${editorSession}`),
+);
+let containerPendingDelete = $state<InventoryContainer | undefined>();
 const containersQuery = createQuery(() => ({
 	...inventoryContainersIndexOptions(),
 	select: (response) => response.data.containers,
@@ -101,11 +112,15 @@ const selectedParentLabel = $derived(
 function refresh() {
 	void containersQuery.refetch();
 }
-function reset() {
-	editing = undefined;
-	draft = { name: "", description: "", parentId: "" };
+function startSession() {
+	editorSession += 1;
 	saveSucceeded = false;
 	clearTimeout(saveTimer);
+}
+function reset() {
+	startSession();
+	editing = undefined;
+	draft = { name: "", description: "", parentId: "" };
 }
 const isSaving = $derived(
 	desktopContainerForm.pending > 0 || mobileContainerForm.pending > 0,
@@ -132,6 +147,7 @@ const deleteContainer = createMutation(() => ({
 	...inventoryContainersDeleteMutation(),
 	onSuccess: () => {
 		toast.success("Container deleted");
+		containerPendingDelete = undefined;
 		refresh();
 	},
 	onError: (e) =>
@@ -221,15 +237,17 @@ function handleContainerDrop(state: DragDropState<ContainerDragData>) {
 		dndNotice = outcome.reason;
 	}
 }
-function handleSave(result: typeof saveContainer.result) {
+function handleSave(result: typeof saveContainer.result, session: number) {
 	if (!result) return;
 	// Errors render inline in the form via `remoteForm.result`; no toast so
 	// the message never covers the submit button.
 	if (!result.ok) return;
 	// Success shows a green check in the submit button, then the editor
 	// closes — no success toast, so nothing lingers over the next action.
-	saveSucceeded = true;
 	refresh();
+	// The sheet was dismissed while saving: leave the editor open now alone.
+	if (session !== editorSession) return;
+	saveSucceeded = true;
 	clearTimeout(saveTimer);
 	saveTimer = setTimeout(() => {
 		editorOpen = false;
@@ -237,8 +255,8 @@ function handleSave(result: typeof saveContainer.result) {
 	}, 650);
 }
 function startEdit(container: InventoryContainer) {
+	startSession();
 	editing = container;
-	saveSucceeded = false;
 	draft = {
 		name: container.name,
 		description: container.description ?? "",
@@ -404,7 +422,8 @@ function openEdit(
 		>
 			<form
 				{...desktopContainerForm.enhance(async (form) => {
-					if (await form.submit()) handleSave(form.result);
+					const session = editorSession;
+					if (await form.submit()) handleSave(form.result, session);
 				})}
 				class="inventory-panel hidden space-y-5 p-5 lg:sticky lg:top-6 lg:block xl:static xl:h-full xl:min-h-0 xl:overflow-y-auto xl:overscroll-contain xl:[scrollbar-gutter:stable]"
 			>
@@ -605,8 +624,7 @@ function openEdit(
 											class="text-destructive"
 											disabled={deleteContainer.isPending}
 											aria-label="Delete {container.name}"
-											onclick={() =>
-												deleteContainer.mutate({ path: { id: container.id } })}
+											onclick={() => (containerPendingDelete = container)}
 										>
 											<Trash2 />
 										</Button>
@@ -637,7 +655,8 @@ function openEdit(
 		>
 			<form
 				{...mobileContainerForm.enhance(async (form) => {
-					if (await form.submit()) handleSave(form.result);
+					const session = editorSession;
+					if (await form.submit()) handleSave(form.result, session);
 				})}
 				class="flex min-h-0 flex-1 flex-col"
 			>
@@ -699,6 +718,38 @@ function openEdit(
 		</Sheet.Content>
 	</div>
 </Sheet.Root>
+
+<AlertDialog.Root
+	open={Boolean(containerPendingDelete)}
+	onOpenChange={(open) => {
+		if (!open) containerPendingDelete = undefined;
+	}}
+>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title
+				>Delete {containerPendingDelete?.name}?</AlertDialog.Title
+			>
+			<AlertDialog.Description
+				>This container can only be deleted when no containers or items are
+				inside it. This action cannot be undone.</AlertDialog.Description
+			>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+			<AlertDialog.Action
+				class={buttonVariants({ variant: "destructive" })}
+				disabled={deleteContainer.isPending}
+				onclick={() => {
+					if (containerPendingDelete)
+						deleteContainer.mutate({ path: { id: containerPendingDelete.id } });
+				}}
+			>
+				Delete container
+			</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
 
 <style>
 /* Drag affordances shared with the loan queue board. */

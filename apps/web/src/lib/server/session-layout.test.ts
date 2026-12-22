@@ -31,7 +31,7 @@ describe("root layout session reads", () => {
 			},
 			cookies: {
 				get: () => "expired-cookie",
-				getAll: () => [],
+				getAll: () => [{ name: "_dhc_session", value: "expired-cookie" }],
 				set: vi.fn(),
 				delete: vi.fn(),
 				serialize: () => "",
@@ -53,5 +53,13 @@ describe("root layout session reads", () => {
 	it("still reads the session for public routes where the hook did not run", async () => {
 		expect(await load(event(undefined))).toMatchObject({ session: null });
 		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	// Load data is serialised into the HTML and `__data.json`; the session
+	// cookie is HttpOnly and must never be part of it.
+	it("returns only the session, never the request's cookies", async () => {
+		const data = await load(event(null));
+		expect(data).toEqual({ session: null });
+		expect(JSON.stringify(data)).not.toContain("expired-cookie");
 	});
 });

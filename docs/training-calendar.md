@@ -58,11 +58,12 @@ closed reason atoms/counts, never addresses, provider bodies or credentials.
 Existing Oban/Sentry reporting handles job failures; no dashboard Notifications
 are added.
 
-A target-scoped PostgreSQL session advisory lock serializes passes across nodes.
-The pass holds one Repo connection, **not an open database transaction**, during
-bounded Google requests. Use a direct or session-pooled database connection,
-never a transaction-pooling proxy. An active pass causes a concurrent one to
-return `{:ok, :busy}`. The worker has a 30-minute execution limit.
+A leased row per calendar (`training_calendar_leases`) serializes passes across
+nodes. It works through the production transaction-mode pooler, and the pass holds
+neither a connection nor a transaction during bounded Google requests. An active
+pass causes a concurrent one to return `{:ok, :busy}`, and the worker looks again
+ten minutes later. The worker has a 30-minute execution limit; a crashed pass's
+lease runs out after 35 minutes.
 
 ## Provisioning and enabling
 

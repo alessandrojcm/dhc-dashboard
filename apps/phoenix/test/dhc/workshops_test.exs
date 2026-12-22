@@ -21,7 +21,7 @@ defmodule Dhc.WorkshopsTest do
   slices.
   """
 
-  use Dhc.DataCase, async: false
+  use Dhc.DataCase, async: true
   use Oban.Testing, repo: Dhc.Repo
 
   alias Dhc.Repo
@@ -49,8 +49,8 @@ defmodule Dhc.WorkshopsTest do
 
   describe "list_workshop_summaries/1 — member collection" do
     test "returns only member-visible statuses when filtered to them" do
-      planned = WorkshopFixtures.workshop_fixture(title: "Planned", status: "planned")
-      published = WorkshopFixtures.workshop_fixture(title: "Published", status: "published")
+      WorkshopFixtures.workshop_fixture(title: "Planned", status: "planned")
+      WorkshopFixtures.workshop_fixture(title: "Published", status: "published")
       WorkshopFixtures.workshop_fixture(title: "Finished", status: "finished")
       WorkshopFixtures.workshop_fixture(title: "Cancelled", status: "cancelled")
 
@@ -871,6 +871,64 @@ defmodule Dhc.WorkshopsTest do
       )
 
       assert %{status: "refunded"} = Workshops.current_user_registration(workshop.id, uid)
+    end
+
+    test "a member who cancelled and registered again is shown the live registration" do
+      workshop = WorkshopFixtures.workshop_fixture(status: "published")
+      %{auth_user_id: uid} = WorkshopFixtures.member_fixture()
+      now = DateTime.utc_now(:second)
+
+      # The live row is neither the first nor the last inserted.
+      for {status, minutes} <- [{"cancelled", -30}, {"confirmed", -20}, {"refunded", -10}] do
+        WorkshopFixtures.registration_fixture(
+          workshop_id: workshop.id,
+          member_user_id: uid,
+          status: status,
+          created_at: DateTime.add(now, minutes, :minute)
+        )
+      end
+
+      assert %{status: "confirmed"} = Workshops.current_user_registration(workshop.id, uid)
+
+      assert [%{current_user_registration: %{status: "confirmed"}}] =
+               Workshops.list_member_workshops(uid)
+    end
+
+    test "carries the refund answer the refund command would give" do
+      %{auth_user_id: uid} = WorkshopFixtures.member_fixture()
+      soon = DateTime.add(DateTime.utc_now(:second), 1, :day)
+      later = DateTime.add(DateTime.utc_now(:second), 30, :day)
+
+      for {start, refund_days, amount, expected} <- [
+            {later, 3, 1000,
+             %{eligible: true, reason: nil, deadline: DateTime.add(later, -3, :day)}},
+            {soon, 3, 1000,
+             %{eligible: false, reason: :deadline_passed, deadline: DateTime.add(soon, -3, :day)}},
+            {soon, nil, 1000, %{eligible: true, reason: nil, deadline: nil}},
+            {later, nil, 0, %{eligible: false, reason: :not_paid, deadline: nil}}
+          ] do
+        workshop =
+          WorkshopFixtures.workshop_fixture(
+            start_date: start,
+            end_date: DateTime.add(start, 2, :hour)
+          )
+
+        # Inserting nil would fall back to the column's default.
+        workshop |> Ecto.Changeset.change(refund_days: refund_days) |> Repo.update!()
+
+        WorkshopFixtures.registration_fixture(
+          workshop_id: workshop.id,
+          member_user_id: uid,
+          status: "confirmed",
+          amount_paid: amount
+        )
+
+        assert Workshops.current_user_registration(workshop.id, uid).refund_eligibility ==
+                 expected
+
+        assert [%{refund_eligibility: ^expected}] =
+                 Workshops.list_workshop_attendees(workshop.id)
+      end
     end
   end
 

@@ -216,5 +216,5 @@ function updatePhoneNumber(inputValue: string) {
 		}}
 		{placeholder}
 	/>
-	<input type="hidden" {name} {id} value={lastEmittedValue || initialValue} />
+	<input type="hidden" {name} value={lastEmittedValue || initialValue} />
 </div>

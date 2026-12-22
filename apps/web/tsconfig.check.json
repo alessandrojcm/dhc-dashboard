@@ -1,0 +1,7 @@
+{
+	// For `svelte-check` only: TypeScript 7 reads `.svelte` files through this
+	// mapper. It stays out of `tsconfig.json` because Oxlint's type-aware rules
+	// read that file and cannot run content mappers.
+	"extends": "./tsconfig.json",
+	"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]
+}

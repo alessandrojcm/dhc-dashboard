@@ -11,8 +11,6 @@ defmodule Dhc.InventoryTest do
 
   use Dhc.DataCase, async: true
 
-  import Ecto.Query
-
   alias Dhc.Auth.Principal
   alias Dhc.Inventory
   alias Dhc.Inventory.EquipmentCategory

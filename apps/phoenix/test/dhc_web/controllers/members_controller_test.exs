@@ -1,5 +1,5 @@
 defmodule DhcWeb.MembersControllerTest do
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   alias Dhc.Auth.ExternalIdentity
   alias Dhc.Repo
@@ -9,23 +9,20 @@ defmodule DhcWeb.MembersControllerTest do
   @members_admin_roles ~w(admin president treasurer committee_coordinator sparring_coordinator workshop_coordinator beginners_coordinator quartermaster pr_manager volunteer_coordinator research_coordinator coach)
 
   setup do
-    original =
-      OpenApiVerifier.install(
-        generate_sub: true,
-        roles: @members_admin_roles,
-        role_email: "admin@example.com",
-        tokens: %{
-          # No roles: proves the insurance-form endpoint is authenticated-only.
-          "member-token" => %{email: "member@example.com", roles: []},
-          "self-token" => %{
-            sub: "11111111-1111-1111-1111-111111111111",
-            email: "self@example.com",
-            roles: ["member"]
-          }
+    OpenApiVerifier.install(
+      generate_sub: true,
+      roles: @members_admin_roles,
+      role_email: "admin@example.com",
+      tokens: %{
+        # No roles: proves the insurance-form endpoint is authenticated-only.
+        "member-token" => %{email: "member@example.com", roles: []},
+        "self-token" => %{
+          sub: "11111111-1111-1111-1111-111111111111",
+          email: "self@example.com",
+          roles: ["member"]
         }
-      )
-
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+      }
+    )
   end
 
   describe "insurance_form" do
@@ -683,7 +680,7 @@ defmodule DhcWeb.MembersControllerTest do
 
     # #10: email, membershipStatus, and roles are all non-allowlisted. A
     # single parametrized test covers the lot.
-    test "rejects non-allowlisted fields (email, membershipStatus, roles)", %{conn: conn} do
+    test "rejects non-allowlisted fields (email, membershipStatus, roles)" do
       member_id = "11111111-1111-1111-1111-111111111111"
       insert_member(auth_user_id: member_id)
 
@@ -1099,7 +1096,7 @@ defmodule DhcWeb.MembersControllerTest do
       assert %{
                "data" => %{
                  "totalCount" => 0,
-                 "averageAge" => 0.0,
+                 "averageAge" => +0.0,
                  "genderDistribution" => [],
                  "ageDistribution" => [],
                  "weaponDistribution" => []
@@ -1175,7 +1172,7 @@ defmodule DhcWeb.MembersControllerTest do
 
   defp stripe_json(conn, body), do: StripeHTTPStub.json(conn, body)
 
-  defp insert_member(attrs \\ []) do
+  defp insert_member(attrs) do
     today = Date.utc_today()
     date_of_birth = %{today | year: today.year - Keyword.get(attrs, :age, 20)}
 

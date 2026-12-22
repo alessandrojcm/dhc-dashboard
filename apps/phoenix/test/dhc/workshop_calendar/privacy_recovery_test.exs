@@ -7,7 +7,7 @@ defmodule Dhc.WorkshopCalendar.PrivacyRecoveryTest do
   alias Dhc.BeginnersIntakeStripe, as: Stripe
   alias Dhc.BeginnersWorkshopFixtures, as: Fixtures
   alias Dhc.BeginnersWorkshops
-  alias Dhc.BeginnersWorkshops.{Intake, IntakePayment}
+  alias Dhc.BeginnersWorkshops.IntakePayment
   alias Dhc.WorkshopCalendar
   alias Dhc.WorkshopCalendar.{Event, Google, Recipient}
   alias Dhc.WorkshopCalendar.Workers.SyncWorker

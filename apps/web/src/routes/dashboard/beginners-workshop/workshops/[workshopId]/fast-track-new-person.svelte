@@ -18,7 +18,7 @@ import * as NativeSelect from "#lib/components/ui/native-select/index.js";
 import PhoneInput from "#lib/components/ui/phone-input.svelte";
 import { Textarea } from "#lib/components/ui/textarea/index.js";
 import { isMinor } from "#lib/schemas/beginnersWaitlist.js";
-import { fastTrackNewPersonSchema } from "#lib/schemas/beginnersWorkshop.js";
+import { fastTrackNewPersonSchema } from "#lib/schemas/beginnersWorkshopNewPerson.js";
 import { fastTrackNewPerson } from "./console.remote";
 
 let {

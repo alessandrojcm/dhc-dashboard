@@ -1,6 +1,11 @@
 name: Phoenix Tests
 
+# Also on main, where the Fly deployment does not wait for it: a merge that
+# breaks together with another one shows up here.
 on:
+  push:
+    branches:
+      - main
   pull_request:
     paths:
       - 'apps/phoenix/**'
@@ -16,8 +21,10 @@ on:
 permissions:
   contents: read
 
+# Only a pull request's runs replace each other. On main a cancelled run's
+# changes would be missing from the path filter of the run that replaced it.
 concurrency:
-  group: phx-test-${{ github.ref }}
+  group: phx-test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -87,6 +94,28 @@ jobs:
       - name: Compile (warnings as errors)
         working-directory: apps/phoenix
         run: mix compile --warnings-as-errors
+
+      # The checks `mix precommit` runs, one step each so a failure names itself.
+      - name: Check formatting
+        working-directory: apps/phoenix
+        run: mix format --check-formatted
+
+      - name: Audit Hex packages
+        working-directory: apps/phoenix
+        run: mix hex.audit
+
+      - name: Credo
+        working-directory: apps/phoenix
+        run: mix credo
+
+      - name: Architecture rules
+        working-directory: apps/phoenix
+        env:
+          MIX_ENV: test
+        run: mix reach.check --arch
+
+      - name: Structural lint
+        run: mise run ast-lint
 
       # mise run phx-test wraps `mix test` (the `test` Mix alias adds
       # --no-start so test_helper.exs owns the testcontainers lifecycle).

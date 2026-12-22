@@ -6,7 +6,7 @@ defmodule Dhc.StripeWebhooksChargeRegistrationTest do
   confirmation is driven by Workshop payment completion, never `charge.*`.
   """
 
-  use Dhc.DataCase, async: false
+  use Dhc.DataCase, async: true
 
   alias Dhc.Repo
   alias Dhc.StripeWebhooks

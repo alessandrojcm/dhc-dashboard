@@ -57,7 +57,7 @@ defmodule Dhc.BeginnersWorkshops.ReportTest do
     %{a: a, b: b, c: c, batch: batch}
   end
 
-  defp person!(status, registered_at \\ ~U[2026-01-01 12:00:00Z], removed_at \\ nil) do
+  defp person!(status, registered_at, removed_at \\ nil) do
     Repo.insert!(%WaitlistEntry{
       email: "#{System.unique_integer([:positive])}@report.example.com",
       status: status,

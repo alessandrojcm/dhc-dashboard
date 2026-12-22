@@ -1,8 +1,9 @@
+import type { DiscordDoctorReportResponse } from "@dhc/api-client";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAsUser } from "./auth";
 import { createMember } from "./setupFunctions";
 
-const report = {
+const report: DiscordDoctorReportResponse = {
 	data: {
 		serverMembers: {
 			linkedActive: [
@@ -18,6 +19,7 @@ const report = {
 						lastName: "Byrne",
 					},
 					membershipStatus: "active",
+					inactivityReason: null,
 					protected: true,
 					kick: "none",
 					kickRefusal: "Protected member",
@@ -36,6 +38,7 @@ const report = {
 						lastName: "Brennan",
 					},
 					membershipStatus: "inactive",
+					inactivityReason: "cancelled",
 					protected: false,
 					kick: "bulk",
 					kickRefusal: null,
@@ -52,6 +55,7 @@ const report = {
 						lastName: "Protected",
 					},
 					membershipStatus: "inactive",
+					inactivityReason: "cancelled",
 					protected: true,
 					kick: "none",
 					kickRefusal: "Protected member",
@@ -70,6 +74,7 @@ const report = {
 						lastName: "Kelly",
 					},
 					membershipStatus: "inactive",
+					inactivityReason: "cancelled",
 					protected: false,
 					kick: "single",
 					kickRefusal: null,
@@ -84,6 +89,7 @@ const report = {
 					joinedAt: "2025-08-20T10:00:00Z",
 					member: null,
 					membershipStatus: null,
+					inactivityReason: null,
 					protected: false,
 					kick: "bulk",
 					kickRefusal: null,
@@ -96,6 +102,7 @@ const report = {
 					joinedAt: "2025-08-21T10:00:00Z",
 					member: null,
 					membershipStatus: null,
+					inactivityReason: null,
 					protected: false,
 					kick: "bulk",
 					kickRefusal: null,
@@ -108,6 +115,7 @@ const report = {
 					joinedAt: "2025-08-22T10:00:00Z",
 					member: null,
 					membershipStatus: null,
+					inactivityReason: null,
 					protected: false,
 					kick: "bulk",
 					kickRefusal: null,
@@ -120,6 +128,7 @@ const report = {
 					joinedAt: "2025-08-23T10:00:00Z",
 					member: null,
 					membershipStatus: null,
+					inactivityReason: null,
 					protected: false,
 					kick: "bulk",
 					kickRefusal: null,
@@ -134,6 +143,7 @@ const report = {
 					lastName: "Doyle",
 				},
 				membershipStatus: "active",
+				inactivityReason: null,
 				linkStatus: "linked",
 				discordUserId: "discord-missing",
 				discordUsername: "maeve.doyle",
@@ -146,6 +156,7 @@ const report = {
 					lastName: "Murphy",
 				},
 				membershipStatus: "active",
+				inactivityReason: null,
 				linkStatus: "never_linked",
 				discordUserId: null,
 				discordUsername: null,
@@ -415,7 +426,7 @@ test.describe("Discord Doctor report", () => {
 			"Kicks run immediately and are logged to the Discord audit log only — there is no record in this system",
 		);
 		await expect(
-			dialog.getByText("Will be kicked (1)", { exact: true }),
+			dialog.getByText("Will be kicked (1 of 1)", { exact: true }),
 		).toBeVisible();
 		await expect(dialog.getByText("Seán", { exact: true })).toBeVisible();
 		await expect(
@@ -549,9 +560,8 @@ test.describe("Discord Doctor report", () => {
 		await page.goto("/dashboard/discord-doctor");
 		await expect.poll(() => requests.length).toBeGreaterThan(0);
 
-		await expect(page.getByRole("status")).toContainText(
-			/Members fetched \d+s ago/,
-		);
+		await expect(page.getByText(/^Members fetched \d+s ago$/)).toBeVisible();
+		await expect(page.getByRole("status")).toHaveText("Member list up to date");
 		await page.getByRole("button", { name: "Refresh members" }).click();
 
 		await expect
@@ -559,8 +569,7 @@ test.describe("Discord Doctor report", () => {
 				requests.some((url) => url.searchParams.get("refresh") === "true"),
 			)
 			.toBe(true);
-		await expect(page.getByRole("status")).toContainText(
-			/Members fetched \d+s ago/,
-		);
+		await expect(page.getByText(/^Members fetched \d+s ago$/)).toBeVisible();
+		await expect(page.getByRole("status")).toHaveText("Member list up to date");
 	});
 });

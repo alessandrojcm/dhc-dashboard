@@ -4,7 +4,7 @@ defmodule DhcWeb.BeginnersWorkshopBatchesControllerTest do
   and the `beginnersWorkshopBatches` slice: the capability gate, the console
   shape after an automatic Batch, pause/resume, and the `fee_locked` refusal.
   """
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   alias Dhc.Auth.UserRole
   alias Dhc.BeginnersWorkshopFixtures
@@ -27,8 +27,7 @@ defmodule DhcWeb.BeginnersWorkshopBatchesControllerTest do
         {role, member.principal_id}
       end)
 
-    original = OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
 
     # Far enough ahead that the wall clock the HTTP path uses never reaches
     # the contact-from date.

@@ -15,6 +15,9 @@ defmodule DhcWeb.InvitationsHTTP do
       enqueue_failed: {400, "Failed to enqueue invitation job"},
       emails_required: {400, "emails must be a non-empty list"},
       invalid_invitation_ids: {400, "invitationIds must be a non-empty list of UUIDs"},
+      acceptance_started:
+        {409,
+         "Nothing was deleted: at least one of these people has already started paying or has joined"},
       invalid_credentials: {422, "Invalid invitation credentials"}
     }
 end

@@ -15,6 +15,8 @@ defmodule Dhc.Repo.Migrations.CreateBeginnersWorkshopIntakeReplyAddresses do
       add :email_type, :text, null: false
       add :token_hash, :binary, null: false
 
+      # Shipped with `inserted_at`, which its schema reads.
+      # ast-grep-ignore: elixir-timestamps-missing-created-at
       timestamps(type: :utc_datetime_usec, updated_at: false)
     end
 

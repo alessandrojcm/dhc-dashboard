@@ -5,7 +5,7 @@ defmodule DhcWeb.BeginnersWorkshopFastTrackControllerTest do
   each refusal's status and code, and the console's `fastTrackOpen` and
   Fast-track origin.
   """
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   import Ecto.Query
 
@@ -28,8 +28,7 @@ defmodule DhcWeb.BeginnersWorkshopFastTrackControllerTest do
         {role, member.principal_id}
       end)
 
-    original = OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
 
     # The HTTP path uses the wall clock: a workshop well ahead of it.
     date = Date.add(ClubCalendar.today(), 60)

@@ -28,7 +28,6 @@ import {
 	Users,
 	X,
 } from "@lucide/svelte";
-import { onMount } from "svelte";
 import { formatDublinDate } from "#lib/club-calendar.js";
 import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 import { Badge } from "#lib/components/ui/badge/index.js";
@@ -51,6 +50,7 @@ import {
 	inactiveStatusLabel,
 	inactivityReasonLabel,
 } from "#lib/membership/inactivity-reason.js";
+import MemberFreshness from "./member-freshness.svelte";
 import { createKickReview, type ServerBucket } from "./kick-review.svelte.js";
 
 type DoctorView = "server" | "members";
@@ -117,7 +117,6 @@ const outcomeLabels = {
 let view = $state<DoctorView>("server");
 let selectedBucket = $state<ServerBucket>("linkedActive");
 let bypassCache = $state(false);
-let now = $state(Date.now());
 let globalFilter = $state("");
 let sorting = $state<SortingState>([{ id: "serverAccount", desc: true }]);
 
@@ -139,16 +138,6 @@ const rows = $derived(report?.serverMembers[bucket.key] ?? []);
 const kick = createKickReview(() => report, {
 	onKicked: () => void reportQuery.refetch(),
 });
-const cacheAgeSeconds = $derived.by(() => {
-	if (!report?.cache.fetchedAt) return 0;
-	const fetchedAt = Date.parse(report.cache.fetchedAt);
-	return Number.isNaN(fetchedAt)
-		? 0
-		: Math.max(0, Math.floor((now - fetchedAt) / 1000));
-});
-const cacheIsStale = $derived(
-	Boolean(report) && cacheAgeSeconds >= (report?.cache.ttlSeconds ?? 0),
-);
 
 const doctorColumns: ColumnDef<DiscordDoctorServerMember>[] = [
 	{
@@ -196,13 +185,6 @@ const accountColumn = $derived(table.getColumn("serverAccount"));
 const accountSort = $derived(
 	table.getColumn("serverAccount")?.getIsSorted() ?? false,
 );
-
-onMount(() => {
-	const interval = window.setInterval(() => {
-		now = Date.now();
-	}, 1000);
-	return () => window.clearInterval(interval);
-});
 
 function fullName(member: DiscordDoctorMemberSummary): string {
 	return `${member.firstName} ${member.lastName}`;
@@ -297,33 +279,10 @@ async function refreshMembers() {
 				</div>
 
 				<div class="flex flex-wrap items-center gap-3">
-					<p
-						class={cn(
-							"flex items-center gap-2 text-sm",
-							cacheIsStale
-								? "font-semibold text-destructive"
-								: "text-muted-foreground",
-						)}
-						role="status"
-						aria-live="polite"
-					>
-						<span
-							class={cn(
-								"size-2 rounded-full",
-								cacheIsStale ? "bg-destructive" : "bg-primary",
-							)}
-							aria-hidden="true"
-						></span>
-						{#if reportQuery.isFetching}
-							Refreshing members…
-						{:else if cacheIsStale}
-							Member list stale — fetched {cacheAgeSeconds}s ago
-						{:else if report}
-							Members fetched {cacheAgeSeconds}s ago
-						{:else}
-							Waiting for member data
-						{/if}
-					</p>
+					<MemberFreshness
+						isFetching={reportQuery.isFetching}
+						cache={report?.cache}
+					/>
 					<Button
 						variant="outline"
 						size="sm"

@@ -33,7 +33,6 @@ function harness(
 		preparePaymentElement?: () => Promise<void>;
 		confirmPayment?: () => Promise<void>;
 		completeRegistration?: () => Promise<void>;
-		customerId?: string;
 	} = {},
 ) {
 	const loadStripe = vi.fn(options.loadStripe ?? (async () => {}));
@@ -68,7 +67,6 @@ function harness(
 		{
 			input: {
 				workshopId: "ws-1",
-				customerId: options.customerId ?? "cus_1",
 			},
 		},
 	);

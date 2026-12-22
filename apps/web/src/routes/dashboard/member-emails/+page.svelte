@@ -59,13 +59,28 @@ let includeInactive = $state(false);
 let editorKey = $state(0);
 let confirmOpen = $state(false);
 
-let previewHtml = $state<string | null>(null);
-let recipientCount = $state<number | null>(null);
-let previewError = $state<string | null>(null);
+// Each answer keeps the draft it was given for; `previewKey` names the draft.
+let preview = $state<{
+	key: string;
+	html: string;
+	recipientCount: number;
+} | null>(null);
+let previewFailure = $state<{ key: string; message: string } | null>(null);
+// The newest draft sent for a preview; answers to older ones are dropped.
+let requestedKey = "";
 let fieldErrors = $state<Record<string, string[]>>({});
 
 const hasText = $derived(draftHasText(body));
 const subjectTrimmed = $derived(subject.trim());
+const currentKey = $derived(previewKey(draft(true)));
+const previewHtml = $derived(preview?.html ?? null);
+// Unknown until Phoenix has answered for exactly the draft on screen.
+const recipientCount = $derived(
+	preview?.key === currentKey ? preview.recipientCount : null,
+);
+const previewError = $derived(
+	previewFailure?.key === currentKey ? previewFailure.message : null,
+);
 const canSend = $derived(
 	hasText &&
 		subjectTrimmed !== "" &&
@@ -87,14 +102,18 @@ function draft(forPreview: boolean): MemberAnnouncementDraft {
 
 const previewMutation = createMutation(() => ({
 	...memberAnnouncementsPreviewMutation(),
-	onSuccess: (response) => {
-		previewHtml = response.data.html;
-		recipientCount = response.data.recipientCount;
-		previewError = null;
+	onSuccess: ({ data: { html, recipientCount } }, { body }) => {
+		const key = previewKey(body);
+		if (key !== requestedKey) return;
+		preview = { key, html, recipientCount };
+		previewFailure = null;
 	},
-	onError: (error) => {
-		const problem = apiProblem(error);
-		previewError = problem?.detail ?? "The preview could not be rendered.";
+	onError: (error, { body }) => {
+		const key = previewKey(body);
+		if (key !== requestedKey) return;
+		const message =
+			apiProblem(error)?.detail ?? "The preview could not be rendered.";
+		previewFailure = { key, message };
 	},
 }));
 
@@ -109,7 +128,6 @@ const sendMutation = createMutation(() => ({
 		subject = "";
 		body = emptyRichTextDocument();
 		includeInactive = false;
-		previewHtml = null;
 		fieldErrors = {};
 		editorKey += 1;
 		void queryClient.invalidateQueries({
@@ -128,22 +146,24 @@ const sendMutation = createMutation(() => ({
 
 // Debounced live preview. The key captures everything the render depends on,
 // so typing re-renders and an unchanged draft does not.
-let lastPreviewKey = "";
 $effect(() => {
-	const key = previewKey(draft(true));
+	const key = currentKey;
 	if (!hasText) {
-		previewHtml = null;
-		previewError = null;
-		lastPreviewKey = "";
+		preview = null;
+		previewFailure = null;
+		requestedKey = "";
 		return;
 	}
-	if (key === lastPreviewKey) return;
-	const timer = setTimeout(() => {
-		lastPreviewKey = key;
-		previewMutation.mutate({ body: draft(true) });
-	}, PREVIEW_DEBOUNCE_MS);
+	if (key === requestedKey) return;
+	const timer = setTimeout(requestPreview, PREVIEW_DEBOUNCE_MS);
 	return () => clearTimeout(timer);
 });
+
+function requestPreview() {
+	requestedKey = currentKey;
+	previewFailure = null;
+	previewMutation.mutate({ body: draft(true) });
+}
 
 const historyQuery = createQuery(() => ({
 	...memberAnnouncementsIndexOptions(),
@@ -285,7 +305,7 @@ function audienceLabel(row: MemberAnnouncement) {
 						Add a subject and message to continue.
 					{:else if previewError}
 						Check the preview error before sending.
-					{:else if previewMutation.isPending || recipientCount === null}
+					{:else if recipientCount === null}
 						Checking recipients…
 					{:else if recipientCount === 0}
 						No members in this audience.
@@ -349,7 +369,12 @@ function audienceLabel(row: MemberAnnouncement) {
 				{/if}
 			</div>
 			{#if previewError}
-				<p class="text-sm text-destructive" role="alert">{previewError}</p>
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<p class="text-sm text-destructive" role="alert">{previewError}</p>
+					<Button variant="outline" size="sm" onclick={requestPreview}>
+						Try again
+					</Button>
+				</div>
 			{/if}
 		</section>
 	</div>
@@ -408,7 +433,7 @@ function audienceLabel(row: MemberAnnouncement) {
 				Keep editing
 			</AlertDialog.Cancel>
 			<Button
-				disabled={sendMutation.isPending}
+				disabled={!canSend || sendMutation.isPending}
 				onclick={() => sendMutation.mutate({ body: draft(false) })}
 			>
 				{#if sendMutation.isPending}

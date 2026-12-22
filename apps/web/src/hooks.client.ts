@@ -1,12 +1,10 @@
 import * as Sentry from "@sentry/sveltekit";
 import {
 	handleErrorWithSentry,
-	replayIntegration,
 	browserApiErrorsIntegration,
 	browserTracingIntegration,
 	consoleLoggingIntegration,
 } from "@sentry/sveltekit";
-import posthog from "posthog-js";
 import { dev } from "$app/env";
 import {
 	redactPayload,
@@ -27,18 +25,13 @@ Sentry.init({
 	// sessions when an error occurs.
 	replaysOnErrorSampleRate: 1.0,
 
-	// If you don't want to use Session Replay, just remove the line below:
+	// Session Replay and the PostHog link are added after hydration, by
+	// `startDeferredTelemetry` in the root layout. Replay reads both rates above.
 	integrations: [
-		replayIntegration(),
 		browserApiErrorsIntegration(),
 		browserTracingIntegration(),
 		consoleLoggingIntegration({
 			levels: ["error", "warn", "log"],
-		}),
-		posthog.sentryIntegration({
-			organization: "dublin-hema-club",
-			projectId: 4509135536783440,
-			severityAllowList: ["error", "info"],
 		}),
 	],
 	// Replaces the deprecated `sendDefaultPii: true` with identical behavior:

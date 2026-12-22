@@ -5,7 +5,7 @@ defmodule DhcWeb.BeginnersWorkshopInvitationsControllerTest do
   Invitable view's shape, the one-click Invitation, each refusal's status
   and code, and the console's standing and attended · invited · joined line.
   """
-  use DhcWeb.ConnCase, async: false
+  use DhcWeb.ConnCase, async: true
 
   import Dhc.BeginnersWorkshopFixtures
 
@@ -29,8 +29,7 @@ defmodule DhcWeb.BeginnersWorkshopInvitationsControllerTest do
         {role, member.principal_id}
       end)
 
-    original = OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
+    OpenApiVerifier.install(roles: @roles, role_subs: role_subs)
 
     coordinator = role_subs["beginners_coordinator"]
 

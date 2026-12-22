@@ -22,11 +22,10 @@ defmodule DhcWeb.DiscordDoctorControllerTest do
   setup do
     original_guild_id = Application.get_env(:dhc, :discord_guild_id)
 
-    original_verifier =
-      OpenApiVerifier.install(
-        roles: ~w(admin president committee_coordinator member treasurer),
-        role_subs: @role_subs
-      )
+    OpenApiVerifier.install(
+      roles: ~w(admin president committee_coordinator member treasurer),
+      role_subs: @role_subs
+    )
 
     Application.put_env(:dhc, :discord_guild_id, "guild-123")
 
@@ -40,8 +39,6 @@ defmodule DhcWeb.DiscordDoctorControllerTest do
     )
 
     on_exit(fn ->
-      OpenApiVerifier.restore(original_verifier)
-
       if original_guild_id do
         Application.put_env(:dhc, :discord_guild_id, original_guild_id)
       else

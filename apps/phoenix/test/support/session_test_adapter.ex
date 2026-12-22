@@ -4,11 +4,11 @@ defmodule DhcWeb.SessionTestAdapter do
   import Plug.Conn
 
   alias Dhc.Auth.Principal
+  alias DhcWeb.OpenApiVerifier
 
   def projection(conn) do
-    with verifier when not is_nil(verifier) <- Application.get_env(:dhc, :auth_verifier),
-         {:ok, token} <- bearer_token(conn),
-         {:ok, claims} <- verifier.verify(token) do
+    with {:ok, token} <- bearer_token(conn),
+         {:ok, claims} <- OpenApiVerifier.verify(token) do
       principal = %Principal{id: claims.sub, email: claims.email}
 
       {:ok, nil,
@@ -19,7 +19,6 @@ defmodule DhcWeb.SessionTestAdapter do
          is_active: true
        }}
     else
-      nil -> {:error, :missing_token}
       {:error, :missing_token} -> {:error, :missing_token}
       {:error, _reason} -> {:error, :invalid}
     end

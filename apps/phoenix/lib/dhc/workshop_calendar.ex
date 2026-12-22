@@ -74,15 +74,18 @@ defmodule Dhc.WorkshopCalendar do
           ) ++
           Store.pending_sources()
 
+      concluded = Store.concluded_sources()
+
       sources
       |> Enum.uniq()
+      |> Enum.reject(&MapSet.member?(concluded, &1))
       |> Enum.each(fn
         {kind, id, "committee"} -> Store.enqueue(kind, id)
         {kind, id, audience} -> Store.enqueue_audience(kind, id, audience)
       end)
 
       Enum.each(Store.unalerted_failures(), &Alerts.deliver/1)
-      Enum.each(Store.participant_events(), &Recipients.alert_failures/1)
+      Enum.each(Store.unalerted_recipient_events(), &Recipients.alert_failures/1)
     end
 
     :ok

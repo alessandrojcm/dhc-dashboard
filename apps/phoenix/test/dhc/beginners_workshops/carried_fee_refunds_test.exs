@@ -37,7 +37,6 @@ defmodule Dhc.BeginnersWorkshops.CarriedFeeRefundsTest do
   }
 
   alias Dhc.BeginnersWorkshops.Workers.RefundWorker
-  alias Dhc.Email.Worker
   alias Dhc.Notifications.Notification
   alias Dhc.Repo
   alias Dhc.Waitlist.WaitlistEntry

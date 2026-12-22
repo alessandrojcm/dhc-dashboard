@@ -12,7 +12,9 @@ defmodule Dhc.Notifications.Notification do
     # for keyed callers. Unique per recipient where set, so a retried creation
     # is a no-op instead of a duplicate row.
     field :notification_key, :string
-    field :created_at, :utc_datetime
-    field :read_at, :utc_datetime
+    # Microseconds, as the column stores them: the paging cursor is this value,
+    # and a truncated one skips rows created in the same second.
+    field :created_at, :utc_datetime_usec
+    field :read_at, :utc_datetime_usec
   end
 end

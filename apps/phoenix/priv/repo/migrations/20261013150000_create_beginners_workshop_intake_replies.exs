@@ -21,6 +21,8 @@ defmodule Dhc.Repo.Migrations.CreateBeginnersWorkshopIntakeReplies do
       add :forward_sent_id, :text
       add :forwarded_at, :utc_datetime_usec
 
+      # Shipped with `inserted_at`, which its schema reads.
+      # ast-grep-ignore: elixir-timestamps-missing-created-at
       timestamps(type: :utc_datetime_usec)
     end
 

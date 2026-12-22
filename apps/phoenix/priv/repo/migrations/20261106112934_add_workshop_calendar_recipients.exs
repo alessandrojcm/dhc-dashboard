@@ -20,6 +20,8 @@ defmodule Dhc.Repo.Migrations.AddWorkshopCalendarRecipients do
       add :failure, :text
       add :failure_episode, :binary_id
       add :alerted_at, :utc_datetime_usec
+      # Shipped with `inserted_at`, which its schema reads.
+      # ast-grep-ignore: elixir-timestamps-missing-created-at
       timestamps(type: :utc_datetime_usec)
     end
 

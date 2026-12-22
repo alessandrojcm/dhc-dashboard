@@ -28,15 +28,12 @@ defmodule DhcWeb.InventoryOperatorLoansControllerTest do
   @write_roles ~w(quartermaster admin president)
 
   setup do
-    original =
-      OpenApiVerifier.install(
-        actor_id: @actor_id,
-        roles: ~w(quartermaster admin president member)
-      )
+    OpenApiVerifier.install(
+      actor_id: @actor_id,
+      roles: ~w(quartermaster admin president member)
+    )
 
     {:ok, _} = Dhc.Auth.register_principal_with_id(@actor_id, %{email: "op-loans@example.com"})
-
-    on_exit(fn -> OpenApiVerifier.restore(original) end)
 
     :ok
   end
