@@ -45,18 +45,17 @@ function people(
 		}
 	>,
 ) {
-	return vi.fn(
-		async (_ids: string[]): Promise<BeginnersWorkshopPeople> =>
-			Object.fromEntries(
-				Object.entries(offered).map(([id, person]) => [
-					id,
-					{
-						carriedFee: person.carriedFee ?? null,
-						availableCommands: person.commands,
-						refundChoice: person.refundChoice ?? null,
-					},
-				]),
-			),
+	return vi.fn(async (_ids: string[]): Promise<BeginnersWorkshopPeople> =>
+		Object.fromEntries(
+			Object.entries(offered).map(([id, person]) => [
+				id,
+				{
+					carriedFee: person.carriedFee ?? null,
+					availableCommands: person.commands,
+					refundChoice: person.refundChoice ?? null,
+				},
+			]),
+		),
 	);
 }
 

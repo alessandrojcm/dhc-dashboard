@@ -1,48 +1,40 @@
 <script lang="ts">
 import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
+import { formatDublinDayAndTime } from "#lib/club-calendar.js";
 import { createMutation } from "@tanstack/svelte-query";
 import {
-	checkRefundEligibility,
-	type RefundEligibilityResult,
-} from "#lib/utils/refund-eligibility.js";
-import {
 	workshopsCancelRegistrationMutation,
-	workshopsRefundRegistrationMutation,
 	type Workshop,
 } from "@dhc/api-client";
+import { CircleCheck, CircleX } from "@lucide/svelte";
 import { toast } from "svelte-sonner";
+import {
+	refundUnavailableSentence,
+	type RefundEligibility,
+} from "./refund-unavailable.js";
 
 interface Props {
 	workshop: Workshop;
-	registrationId: string;
-	registrationStatus: string;
+	refundEligibility: RefundEligibility;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onSuccess: () => void;
 }
 
-let {
-	workshop,
-	registrationId,
-	registrationStatus,
-	open,
-	onOpenChange,
-	onSuccess,
-}: Props = $props();
+let { workshop, refundEligibility, open, onOpenChange, onSuccess }: Props =
+	$props();
 
-const refundEligibility: RefundEligibilityResult = $derived(
-	checkRefundEligibility(
-		workshop.startDate,
-		workshop.refundDays,
-		workshop.status ?? "planned",
-		registrationStatus,
-	),
-);
-
+// Phoenix decides whether cancelling refunds the payment, on its own clock.
+// The eligibility shown here is what it said when the list was read; the
+// toast reports what it actually did.
 const cancelRegistrationMutation = createMutation(() => ({
 	...workshopsCancelRegistrationMutation(),
-	onSuccess: () => {
-		toast.success("Registration cancelled successfully");
+	onSuccess: ({ data }) => {
+		toast.success(
+			data.refundPending
+				? "Registration cancelled. Your refund is being processed."
+				: "Registration cancelled without a refund.",
+		);
 		onSuccess();
 		onOpenChange(false);
 	},
@@ -51,37 +43,11 @@ const cancelRegistrationMutation = createMutation(() => ({
 	},
 }));
 
-const requestRefundMutation = createMutation(() => ({
-	...workshopsRefundRegistrationMutation(),
-	onSuccess: () => {
-		toast.success("Refund requested successfully");
-		onSuccess();
-		onOpenChange(false);
-	},
-	onError: (error) => {
-		toast.error(error.errors?.detail ?? "Failed to process refund");
-	},
-}));
-
 function handleConfirm() {
-	if (refundEligibility.isEligible) {
-		requestRefundMutation.mutate({
-			path: {
-				workshopId: workshop.id,
-				registrationId,
-			},
-			body: { reason: "Requested by attendee" },
-		});
-	} else {
-		cancelRegistrationMutation.mutate({
-			path: { workshopId: workshop.id },
-		});
-	}
+	cancelRegistrationMutation.mutate({ path: { workshopId: workshop.id } });
 }
 
-const isLoading = $derived(
-	cancelRegistrationMutation.isPending || requestRefundMutation.isPending,
-);
+const isLoading = $derived(cancelRegistrationMutation.isPending);
 </script>
 
 <AlertDialog.Root {open} {onOpenChange}>
@@ -94,53 +60,28 @@ const isLoading = $derived(
 		</AlertDialog.Header>
 
 		<div class="my-4 p-4 rounded-lg bg-muted">
-			{#if refundEligibility.isEligible}
+			{#if refundEligibility.eligible}
 				<div class="flex items-center gap-2 text-green-600">
-					<svg
-						class="w-5 h-5"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M5 13l4 4L19 7"
-						></path>
-					</svg>
+					<CircleCheck aria-hidden="true" class="size-5" />
 					<span class="font-medium">Refund Eligible</span>
 				</div>
 				<p class="text-sm text-muted-foreground mt-2">
 					Your payment will be refunded to your original payment method.
-					{#if refundEligibility.daysUntilDeadline !== undefined}
-						You have {refundEligibility.daysUntilDeadline} day{refundEligibility.daysUntilDeadline !==
-						1
-							? "s"
-							: ""}
-						left to request a refund.
+					{#if refundEligibility.deadline}
+						Refunds are available until {formatDublinDayAndTime(
+							refundEligibility.deadline,
+							{ withYear: true },
+						)}.
 					{/if}
 				</p>
 			{:else}
 				<div class="flex items-center gap-2 text-red-600">
-					<svg
-						class="w-5 h-5"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M6 18L18 6M6 6l12 12"
-						></path>
-					</svg>
+					<CircleX aria-hidden="true" class="size-5" />
 					<span class="font-medium">No Refund Available</span>
 				</div>
 				<p class="text-sm text-muted-foreground mt-2">
-					{refundEligibility.reason}. Your registration will be cancelled but no
-					refund will be issued.
+					{refundUnavailableSentence(refundEligibility.reason)} Your registration
+					will be cancelled but no refund will be issued.
 				</p>
 			{/if}
 		</div>
@@ -153,12 +94,11 @@ const isLoading = $derived(
 				onclick={handleConfirm}
 				disabled={isLoading}
 				class="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-				role={isLoading ? "button" : "spinbutton"}
 				aria-busy={isLoading}
 			>
 				{#if isLoading}
 					Processing...
-				{:else if refundEligibility.isEligible}
+				{:else if refundEligibility.eligible}
 					Cancel & Refund
 				{:else}
 					Cancel Registration

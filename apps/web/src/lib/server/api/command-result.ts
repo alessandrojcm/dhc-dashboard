@@ -29,6 +29,22 @@ export interface FieldAttribution {
 	unattributed: boolean;
 }
 
+/**
+ * The attribution for a form whose controls each hold one Phoenix field:
+ * `controls` maps the public field name to the control's name.
+ */
+export function attributeToControls(controls: ReadonlyMap<string, string>) {
+	return (fields: ApiFieldMessages[]): FieldAttribution => ({
+		issues: fields.flatMap(({ field, messages }) => {
+			const control = controls.get(field);
+			return control === undefined
+				? []
+				: messages.map((message) => ({ message, path: [control] }));
+		}),
+		unattributed: fields.some(({ field }) => !controls.has(field)),
+	});
+}
+
 export async function commandResult<Data>(
 	request: Promise<CommandResponse<Data>>,
 	fallback: string,

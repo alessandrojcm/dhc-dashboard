@@ -1,10 +1,6 @@
 <script lang="ts">
 import { createMutation } from "@tanstack/svelte-query";
-import type {
-	WorkshopAttendee,
-	WorkshopRefund,
-	WorkshopSummary,
-} from "@dhc/api-client";
+import type { WorkshopAttendee, WorkshopRefund } from "@dhc/api-client";
 import {
 	workshopsRefundRegistrationMutation,
 	workshopsUpdateAttendanceMutation,
@@ -33,12 +29,11 @@ import {
 } from "#lib/components/ui/toggle-group/index.js";
 import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 import { Input } from "#lib/components/ui/input/index.js";
-import { checkRefundEligibility } from "#lib/utils/refund-eligibility.js";
+import { refundUnavailableSentence } from "./refund-unavailable.js";
 
 interface Props {
 	attendees: WorkshopAttendee[];
 	refunds: WorkshopRefund[];
-	workshop: WorkshopSummary;
 	workshopId?: string;
 	onAttendanceUpdated?: () => void;
 	onRefundProcessed?: () => void;
@@ -66,7 +61,6 @@ const touchCheckboxClass =
 let {
 	attendees,
 	refunds,
-	workshop,
 	workshopId,
 	onAttendanceUpdated,
 	onRefundProcessed,
@@ -111,14 +105,12 @@ const allVisibleSelected = $derived(
 const someVisibleSelected = $derived(
 	selectedVisibleCount > 0 && !allVisibleSelected,
 );
-const selectedRefundEligibility = $derived(
-	refundAttendee ? getRefundEligibility(refundAttendee) : null,
-);
 
 const markAttendedMutation = createMutation(() => ({
 	...workshopsUpdateAttendanceMutation(),
 	onSuccess: () => {
 		selectedAttendees = [];
+		bulkCheckInOpen = false;
 		onAttendanceUpdated?.();
 		toast.success("Attendance updated");
 	},
@@ -231,15 +223,6 @@ function formatCurrency(amountInCents: number, currency: string | null) {
 	}).format(amountInCents / 100);
 }
 
-function getRefundEligibility(attendee: WorkshopAttendee) {
-	return checkRefundEligibility(
-		workshop.startDate,
-		workshop.refundDays,
-		workshop.status,
-		attendee.status,
-	);
-}
-
 function confirmRefund() {
 	if (!workshopId || !refundAttendee) return;
 	refundMutation.mutate({
@@ -251,13 +234,11 @@ function confirmRefund() {
 function markAttended(registrationIds: string[]) {
 	if (!workshopId || registrationIds.length === 0) return;
 
-	const updates = registrationIds.map(
-		(registrationId): AttendedUpdate => ({
-			registrationId,
-			attendanceStatus: "attended",
-			notes: "",
-		}),
-	);
+	const updates = registrationIds.map((registrationId): AttendedUpdate => ({
+		registrationId,
+		attendanceStatus: "attended",
+		notes: "",
+	}));
 
 	markAttendedMutation.mutate({
 		path: { workshopId },
@@ -573,7 +554,8 @@ function markAttended(registrationIds: string[]) {
 	open={refundDialogOpen}
 	onOpenChange={(open) => (refundDialogOpen = open)}
 >
-	{#if refundAttendee && selectedRefundEligibility}
+	{#if refundAttendee}
+		{@const eligibility = refundAttendee.refundEligibility}
 		<AlertDialog.Content class="rounded-2xl border-border/80 sm:max-w-lg">
 			<AlertDialog.Header>
 				<div
@@ -583,11 +565,19 @@ function markAttended(registrationIds: string[]) {
 					<DollarSign class="size-5" />
 				</div>
 				<AlertDialog.Title>
-					Refund {refundAttendee.participant.displayName}?
+					{#if eligibility.eligible}
+						Refund {refundAttendee.participant.displayName}?
+					{:else}
+						{refundAttendee.participant.displayName} can't be refunded
+					{/if}
 				</AlertDialog.Title>
 				<AlertDialog.Description class="leading-6">
-					Review the outcome before changing this registration. This action
-					cannot be undone from the attendance desk.
+					{#if eligibility.eligible}
+						Review the outcome before changing this registration. This action
+						cannot be undone from the attendance desk.
+					{:else}
+						Their registration stays as it is.
+					{/if}
 				</AlertDialog.Description>
 			</AlertDialog.Header>
 
@@ -605,7 +595,7 @@ function markAttended(registrationIds: string[]) {
 				</div>
 			</div>
 
-			{#if selectedRefundEligibility.isEligible}
+			{#if eligibility.eligible}
 				<div
 					class="flex gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm"
 				>
@@ -630,10 +620,9 @@ function markAttended(registrationIds: string[]) {
 						class="mt-0.5 size-5 shrink-0 text-foreground"
 					/>
 					<div>
-						<p class="font-bold">Outside the refund policy</p>
+						<p class="font-bold">Refund unavailable</p>
 						<p class="mt-1 leading-6 text-muted-foreground">
-							{selectedRefundEligibility.reason}. The participant will be
-							removed without returning the payment.
+							{refundUnavailableSentence(eligibility.reason)}
 						</p>
 					</div>
 				</div>
@@ -641,24 +630,23 @@ function markAttended(registrationIds: string[]) {
 
 			<AlertDialog.Footer>
 				<AlertDialog.Cancel disabled={refundMutation.isPending}>
-					Keep registration
+					{eligibility.eligible ? "Keep registration" : "Close"}
 				</AlertDialog.Cancel>
-				<Button
-					variant="destructive"
-					disabled={refundMutation.isPending}
-					onclick={confirmRefund}
-				>
-					{#if refundMutation.isPending}
-						<LoaderCircle aria-hidden="true" class="animate-spin" />
-						Processing…
-					{:else if selectedRefundEligibility.isEligible}
-						<DollarSign aria-hidden="true" />
-						Confirm refund
-					{:else}
-						<User aria-hidden="true" />
-						Remove registration
-					{/if}
-				</Button>
+				{#if eligibility.eligible}
+					<Button
+						variant="destructive"
+						disabled={refundMutation.isPending}
+						onclick={confirmRefund}
+					>
+						{#if refundMutation.isPending}
+							<LoaderCircle aria-hidden="true" class="animate-spin" />
+							Processing…
+						{:else}
+							<DollarSign aria-hidden="true" />
+							Confirm refund
+						{/if}
+					</Button>
+				{/if}
 			</AlertDialog.Footer>
 		</AlertDialog.Content>
 	{/if}

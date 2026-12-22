@@ -1,5 +1,5 @@
 import "../../../app.css";
-import { page } from "vitest/browser";
+import { page, type Locator } from "vitest/browser";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import type {
@@ -20,6 +20,13 @@ beforeAll(async () => {
 afterEach(async () => {
 	await page.viewport(1280, 900);
 });
+
+// The baselines are macOS renderings; CI's Linux fonts would never match them,
+// so there these tests check visibility only.
+async function expectLook(locator: Locator, name: string) {
+	if (!navigator.userAgent.includes("Macintosh")) return;
+	await expect.element(locator).toMatchScreenshot(name);
+}
 
 const entry: WaitlistEntry = {
 	id: "mobile-person",
@@ -81,16 +88,15 @@ for (const [width, height] of [
 					.getByText("Ada Waiting"),
 			)
 			.toBeVisible();
-		await expect
-			.element(screen.getByRole("main"))
-			.toMatchScreenshot(`waitlist-${width}x${height}`);
+		await expectLook(screen.getByRole("main"), `waitlist-${width}x${height}`);
 		screen
 			.getByRole("button", { name: "Next", exact: true })
 			.element()
 			.scrollIntoView({ block: "end" });
-		await expect
-			.element(screen.getByRole("main"))
-			.toMatchScreenshot(`waitlist-scrolled-${width}x${height}`);
+		await expectLook(
+			screen.getByRole("main"),
+			`waitlist-scrolled-${width}x${height}`,
+		);
 	});
 
 	test(`invite empty state does not collapse below the introduction at ${width}×${height}`, async () => {
@@ -98,13 +104,12 @@ for (const [width, height] of [
 		const screen = await render(SectionLayout, { deps, invitable: true });
 		const empty = screen.getByText("Nobody to invite");
 		await expect.element(empty).toBeVisible();
-		await expect
-			.element(screen.getByRole("main"))
-			.toMatchScreenshot(`invitable-${width}x${height}`);
+		await expectLook(screen.getByRole("main"), `invitable-${width}x${height}`);
 		empty.element().scrollIntoView({ block: "center" });
-		await expect
-			.element(screen.getByRole("main"))
-			.toMatchScreenshot(`invitable-scrolled-${width}x${height}`);
+		await expectLook(
+			screen.getByRole("main"),
+			`invitable-scrolled-${width}x${height}`,
+		);
 	});
 
 	test(`invite cards remain readable at ${width}×${height}`, async () => {
@@ -115,15 +120,17 @@ for (const [width, height] of [
 			people: [person],
 		});
 		await expect.element(screen.getByText("Aoife Byrne")).toBeVisible();
-		await expect
-			.element(screen.getByRole("main"))
-			.toMatchScreenshot(`invitable-populated-${width}x${height}`);
+		await expectLook(
+			screen.getByRole("main"),
+			`invitable-populated-${width}x${height}`,
+		);
 		screen
 			.getByRole("button", { name: "Invite", exact: true })
 			.element()
 			.scrollIntoView({ block: "end" });
-		await expect
-			.element(screen.getByRole("main"))
-			.toMatchScreenshot(`invitable-populated-scrolled-${width}x${height}`);
+		await expectLook(
+			screen.getByRole("main"),
+			`invitable-populated-scrolled-${width}x${height}`,
+		);
 	});
 }

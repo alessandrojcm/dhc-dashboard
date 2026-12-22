@@ -26,6 +26,11 @@ export function movesOntoDublinToday(
 	return startsDublinToday(start, now) && !startsDublinToday(persisted, now);
 }
 
+/**
+ * A draft workshop, as the AI generator produces it. A draft may still lack a
+ * usable price (a "free" prompt gives 0): it only prefills the form, and the
+ * form's own schema below asks for the price before anything is saved.
+ */
 export const BaseWorkshopSchema = v.object({
 	title: v.pipe(
 		v.string(),
@@ -84,11 +89,15 @@ const booleanFromString = v.pipe(
 	v.transform((val) => val === true || val === "true"),
 );
 
-/**
- * Remote schema for create - dates as ISO strings for serialization.
- * Remote Functions serialize data, so we can't pass Date objects directly.
- */
-export const CreateWorkshopRemoteSchema = v.object({
+/** A required euro price. There is no free registration, so 0 is refused. */
+const price = (message: string) =>
+	v.pipe(v.number(message), v.minValue(0.01, message));
+
+const MEMBER_PRICE_REQUIRED = "Enter a member price above €0";
+const NON_MEMBER_PRICE_REQUIRED = "Enter a non-member price above €0";
+
+/** The form's controls. Dates are ISO instants, which serialize as strings. */
+const workshopFormEntries = v.object({
 	title: v.pipe(
 		v.string(),
 		v.minLength(1, "Title is required"),
@@ -107,10 +116,9 @@ export const CreateWorkshopRemoteSchema = v.object({
 		v.number(),
 		v.minValue(1, "Capacity must be at least 1"),
 	),
-	price_member: v.pipe(v.number(), v.minValue(0, "Price cannot be negative")),
-	price_non_member: v.optional(
-		v.pipe(v.number(), v.minValue(0, "Price cannot be negative")),
-	),
+	price_member: price(MEMBER_PRICE_REQUIRED),
+	// Only submitted (and only required) while the workshop is public.
+	price_non_member: v.optional(price(NON_MEMBER_PRICE_REQUIRED)),
 	is_public: v.optional(booleanFromString, false),
 	refund_deadline_days: v.optional(
 		v.pipe(v.number(), v.minValue(0, "Refund deadline cannot be negative")),
@@ -119,10 +127,61 @@ export const CreateWorkshopRemoteSchema = v.object({
 	announce_email: v.optional(booleanFromString, false),
 });
 
+type WorkshopFormValues = Partial<v.InferOutput<typeof workshopFormEntries>>;
+
 /**
- * Remote schema for update - all fields optional, dates as strings.
+ * The rules that read more than one control. They also run while other
+ * controls have issues, so the form reports everything at once.
+ *
+ * Prices are judged only when they were submitted: locked pricing is a
+ * disabled control, which submits nothing, so a stored price of 0 does not
+ * stop the rest of the workshop being edited. An emptied price control does
+ * submit its key, with no value.
  */
-export const UpdateWorkshopRemoteSchema = v.partial(CreateWorkshopRemoteSchema);
+const workshopFormRules = <TInput extends WorkshopFormValues>() =>
+	v.rawCheck<TInput>(({ dataset, addIssue }) => {
+		// SAFETY: every caller pipes this after an object schema, whose dataset
+		// is always an object; its values may still be invalid.
+		const input = dataset.value as TInput;
+		const report = (key: keyof WorkshopFormValues, message: string) =>
+			addIssue({
+				message,
+				path: [
+					{ type: "object", origin: "value", input, key, value: input[key] },
+				],
+			});
+
+		const start = Date.parse(input.workshop_date ?? "");
+		const end = Date.parse(input.workshop_end_date ?? "");
+		if (end <= start) {
+			report("workshop_end_date", "End time must be after the start time");
+		}
+
+		if (!("price_member" in input)) return;
+		if (input.price_member === undefined && !hasIssue(dataset, "price_member"))
+			report("price_member", MEMBER_PRICE_REQUIRED);
+		if (input.is_public && input.price_non_member === undefined)
+			report("price_non_member", NON_MEMBER_PRICE_REQUIRED);
+	});
+
+function hasIssue(
+	dataset: { issues?: readonly v.BaseIssue<unknown>[] },
+	key: keyof WorkshopFormValues,
+) {
+	return dataset.issues?.some((issue) => issue.path?.[0]?.key === key) ?? false;
+}
+
+/** The create form's schema. */
+export const CreateWorkshopRemoteSchema = v.pipe(
+	workshopFormEntries,
+	workshopFormRules(),
+);
+
+/** The edit form's schema: a control that is not submitted is left alone. */
+export const UpdateWorkshopRemoteSchema = v.pipe(
+	v.partial(workshopFormEntries),
+	workshopFormRules(),
+);
 
 export type CreateWorkshopRemoteInput = v.InferInput<
 	typeof CreateWorkshopRemoteSchema

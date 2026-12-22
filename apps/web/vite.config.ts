@@ -16,20 +16,19 @@ export default defineConfig(({ command }) => ({
 	assetsInclude: ["src/assets/**/*"],
 	plugins: [
 		cloudflareCreateRequire(),
+		// Instrumentation only. Its own upload step waits for a server build
+		// flagged `build.ssr`, which SvelteKit 3's single app build never sets,
+		// so it uploads and deletes nothing; `sentryVitePlugin` below does both.
 		sentrySvelteKit({
 			debug: command === "serve",
-			autoUploadSourceMaps: true,
-			org: "dublin-hema-club",
-			project: "dhc-dashboard",
-			authToken: process.env.SENTRY_AUTH_TOKEN,
-			sourcemaps: {
-				filesToDeleteAfterUpload: ["./svelte-kit/output/**/*.map"],
-				assets: ["./svelte-kit/output/**/*.map"],
-			},
+			autoUploadSourceMaps: false,
 			adapter: "cloudflare",
 		}),
 		sveltekit({
-			adapter: adapter(),
+			// Under Vitest every project starts a dev server, and each would start
+			// a `workerd` process of which the adapter only stops the last; the
+			// orphans kept the test run from exiting.
+			adapter: process.env.VITEST ? undefined : adapter(),
 			// Same directory as Vite's `envDir`: SvelteKit 3 loads and validates
 			// `src/env.ts` variables from its own `env.dir`, not from `envDir`.
 			env: {
@@ -53,6 +52,12 @@ export default defineConfig(({ command }) => ({
 			org: "dublin-hema-club",
 			project: "dhc-dashboard",
 			authToken: process.env.SENTRY_AUTH_TOKEN,
+			sourcemaps: {
+				// Runs after each environment's upload, and also without a token:
+				// the adapter then has no client map to copy into the public
+				// assets. Server maps stay for wrangler's `upload_source_maps`.
+				filesToDeleteAfterUpload: ["./.svelte-kit/output/client/**/*.map"],
+			},
 		}),
 		...(process.env.E2E_SERVER === "true" ? [] : [mkcert()]),
 	],

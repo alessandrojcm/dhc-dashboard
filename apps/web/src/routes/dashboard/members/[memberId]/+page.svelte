@@ -36,7 +36,6 @@ import { whyThisField } from "#lib/components/ui/why-this-field.svelte";
 import FormDebug from "#lib/components/form-debug.svelte";
 import memberProfileSchema from "#lib/schemas/memberProfile.js";
 import { dev } from "$app/env";
-import { untrack } from "svelte";
 import { DiscordLogo } from "svelte-radix";
 import { publicApiUrl } from "#lib/api-client.js";
 import * as v from "valibot";
@@ -58,7 +57,7 @@ const { data } = $props();
 const queryClient = useQueryClient();
 const discordLinkUrl = publicApiUrl("/auth/discord/link");
 const isOwnProfile = $derived(
-	page.data.session?.principal.id === page.params.memberId,
+	page.data.session?.principal.id === data.member.id,
 );
 const profileName = $derived(
 	[data.profileData.firstName, data.profileData.lastName]
@@ -113,25 +112,20 @@ initForm(updateProfile, () => ({
 	socialMediaConsent: data.profileData.socialMediaConsent,
 }));
 
-let profileResultHandled = false;
-
-// Handle each completed form submission once. Targeted detail invalidation
-// updates this page's data while the remote form result remains available.
-$effect(() => {
-	if (updateProfile.pending) {
-		profileResultHandled = false;
-		return;
-	}
-	const result = updateProfile.result;
-	if (!result || profileResultHandled) return;
-	profileResultHandled = true;
-	if (result?.success) {
-		void reconcileProfileMutation(requireMemberId());
-		toast.success(result.success, { position: "top-right" });
-	} else if (result?.error) {
-		toast.error(result.error, { position: "top-right" });
-	}
-});
+// Success is handled where the submission finishes. An effect on the shared
+// `result` would replay the last save's toast each time this page opens.
+const profileForm = updateProfile
+	.preflight(memberProfileSchema)
+	.enhance(async (form) => {
+		const memberId = data.member.id;
+		if (!(await form.submit())) return;
+		if (form.result?.success) {
+			toast.success(form.result.success, { position: "top-right" });
+			await reconcileProfileMutation(memberId);
+		} else if (form.result?.error) {
+			toast.error(form.result.error, { position: "top-right" });
+		}
+	});
 
 // Reactive form field values
 const dateOfBirth = $derived(updateProfile.fields.dateOfBirth.value() ?? "");
@@ -152,12 +146,6 @@ const socialMediaConsentSchema = v.picklist([
 	SocialMediaConsent.yes_recognizable,
 ]);
 
-function requireMemberId(): string {
-	const memberId = page.params.memberId;
-	if (!memberId) throw new Error("Member ID is required");
-	return memberId;
-}
-
 // The date of birth stays a `YYYY-MM-DD` string; the picker reads and writes
 // it as a `CalendarDate`, never through a JS `Date`.
 const dobValue = $derived(civilCalendarDate(dateOfBirth));
@@ -167,12 +155,11 @@ function setDateOfBirth(date: DateValue | undefined) {
 	updateProfile.fields.dateOfBirth.set(civilIsoDate(date));
 }
 
-let pausedUntil: dayjs.Dayjs | null = $state(
-	untrack(() =>
-		data.member.subscription_paused_until
-			? dayjs(data.member.subscription_paused_until)
-			: null,
-	),
+// Read from the page data, so it always belongs to the member on screen.
+const pausedUntil = $derived(
+	data.member.subscription_paused_until
+		? dayjs(data.member.subscription_paused_until)
+		: null,
 );
 
 const openBillingPortal = createMutation(() => ({
@@ -189,12 +176,9 @@ let showPauseModal = $state(false);
 
 const pauseMutation = createMutation(() => ({
 	...membershipPauseMutation(),
-	onSuccess: async ({ data: member }) => {
+	onSuccess: async (_response, { path }) => {
+		await reconcileMembershipMutation(path.memberId);
 		showPauseModal = false;
-		pausedUntil = member.subscriptionPausedUntil
-			? dayjs(member.subscriptionPausedUntil)
-			: null;
-		await reconcileMembershipMutation(requireMemberId());
 	},
 	onError: (error) => {
 		toast.error(error.errors?.detail ?? "Failed to pause subscription");
@@ -203,10 +187,8 @@ const pauseMutation = createMutation(() => ({
 
 const resumeMutation = createMutation(() => ({
 	...membershipResumeMutation(),
-	onSuccess: async () => {
-		pausedUntil = null;
-		await reconcileMembershipMutation(requireMemberId());
-	},
+	onSuccess: (_response, { path }) =>
+		reconcileMembershipMutation(path.memberId),
 	onError: (error) => {
 		toast.error(error.errors?.detail ?? "Failed to resume subscription");
 	},
@@ -259,7 +241,7 @@ let reactivatingMemberId = $state<string | null>(null);
 
 	<form
 		id="member-profile-form"
-		{...updateProfile.preflight(memberProfileSchema)}
+		{...profileForm}
 		class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"
 	>
 		<div class="min-w-0 space-y-6">
@@ -684,7 +666,7 @@ let reactivatingMemberId = $state<string | null>(null);
 							type="button"
 							onclick={() =>
 								openBillingPortal.mutate({
-									path: { memberId: requireMemberId() },
+									path: { memberId: data.member.id },
 									body: { returnUrl: window.location.href },
 								})}
 							class="w-full"
@@ -711,7 +693,7 @@ let reactivatingMemberId = $state<string | null>(null);
 									variant="outline"
 									onclick={() =>
 										resumeMutation.mutate({
-											path: { memberId: requireMemberId() },
+											path: { memberId: data.member.id },
 										})}
 									disabled={resumeMutation.isPending}
 									type="button"
@@ -739,7 +721,7 @@ let reactivatingMemberId = $state<string | null>(null);
 								type="button"
 								class="w-full"
 								onclick={() => {
-									reactivatingMemberId = requireMemberId();
+									reactivatingMemberId = data.member.id;
 								}}
 							>
 								<RotateCcw class="size-4" aria-hidden="true" />
@@ -846,7 +828,7 @@ let reactivatingMemberId = $state<string | null>(null);
 		bind:open={showPauseModal}
 		onConfirm={(pauseData) => {
 			pauseMutation.mutate({
-				path: { memberId: requireMemberId() },
+				path: { memberId: data.member.id },
 				body: { pauseUntil: pauseData.pauseUntil },
 			});
 		}}

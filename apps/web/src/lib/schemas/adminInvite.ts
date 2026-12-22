@@ -1,10 +1,6 @@
 import * as v from "valibot";
-import {
-	dateOfBirth,
-	email,
-	phoneNumber,
-	requiredText,
-} from "#lib/schemas/fields.js";
+import { dateOfBirth, email, requiredText } from "#lib/schemas/fields.js";
+import { phoneNumber } from "#lib/schemas/phone-fields.js";
 
 // Membership discount tier indicated at issue time; Phoenix resolves the
 // matching private Stripe coupon at acceptance.

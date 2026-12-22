@@ -21,6 +21,17 @@ test("formats Irish national input while emitting its E.164 value", async () => 
 	expect(hiddenInput?.value).toBe("+353838774532");
 });
 
+test("gives its id to the visible input only, so a label reaches it", async () => {
+	const screen = await render(PhoneInput, {
+		id: "phone-number",
+		name: "phoneNumber",
+	});
+
+	expect([...document.querySelectorAll("#phone-number")]).toEqual([
+		screen.getByRole("textbox").element(),
+	]);
+});
+
 test("displays an E.164 value in national format", async () => {
 	const screen = await render(PhoneInput, {
 		id: "phone-number",

@@ -1,3 +1,4 @@
+import { invalid } from "@sveltejs/kit";
 import { form, getRequestEvent } from "$app/server";
 import {
 	workshopsCreate,
@@ -8,12 +9,8 @@ import {
 } from "@dhc/api-client";
 import Dinero from "dinero.js";
 import { authorize } from "#lib/server/auth.js";
-import { apiErrorMessage, type ApiFieldMessages } from "#lib/api-error.js";
-import {
-	type CommandIssue,
-	type FieldAttribution,
-	commandResult,
-} from "#lib/server/api/command-result.js";
+import { apiErrorMessage } from "#lib/api-error.js";
+import { commandResult } from "#lib/server/api/command-result.js";
 import { apiClientOptions } from "#lib/server/api-client.js";
 import {
 	CreateWorkshopRemoteSchema,
@@ -21,51 +18,13 @@ import {
 	movesOntoDublinToday,
 	startsDublinToday,
 } from "#lib/schemas/workshop.js";
+import { attributeWorkshopRejection } from "./workshop-form-rejection.js";
 
-/**
- * ALE-440: Phoenix names destination rejections by their public camelCase
- * request field; each becomes that form field's issue so the entered values
- * survive the rejection beside the message. Any other field name finds no
- * mapping here.
- */
-function destinationFormField(
-	field: string,
-): "destination_text" | "destination_place_id" | undefined {
-	switch (field) {
-		case "destinationText":
-			return "destination_text";
-		// ALE-442: a refused selection is shown on the destination input.
-		case "destinationPlaceId":
-			return "destination_place_id";
-	}
-}
+const SCHEDULED_TODAY = "Workshop cannot be scheduled for today";
 
-type DestinationIssueBuilder = (message: string) => CommandIssue;
-
-interface DestinationIssueRoot {
-	destination_text: DestinationIssueBuilder;
-	destination_place_id: DestinationIssueBuilder;
-}
-
-function attributeDestinationRejection(issue: DestinationIssueRoot) {
-	return (fields: ApiFieldMessages[]): FieldAttribution => {
-		const issues: CommandIssue[] = [];
-		let unattributed = false;
-
-		for (const { field, messages } of fields) {
-			const formField = destinationFormField(field);
-
-			if (!formField) {
-				unattributed = true;
-				continue;
-			}
-
-			issues.push(...messages.map((message) => issue[formField](message)));
-		}
-
-		return { issues, unattributed };
-	};
-}
+/** A euro amount from the form as whole cents. */
+const cents = (euros: number) =>
+	Dinero({ amount: Math.round(euros * 100), currency: "EUR" }).getAmount();
 
 /**
  * Destination fields for the request body: an omitted field (`undefined`)
@@ -102,42 +61,26 @@ export const createWorkshop = form(
 		const event = getRequestEvent();
 		await authorize(event.locals, "workshops.manage");
 
-		// Cross-field validations
 		const startDate = new Date(data.workshop_date);
-		const endDate = new Date(data.workshop_end_date);
-
 		if (startsDublinToday(startDate)) {
-			throw new Error("Workshop cannot be scheduled for today");
+			invalid(issue.workshop_date(SCHEDULED_TODAY));
 		}
 
-		if (!(endDate.getTime() > startDate.getTime())) {
-			throw new Error("End time cannot be before start time");
-		}
-
-		// Normalise the submitted instants to ISO strings and prices to cents
-		const startDateTime = startDate.toISOString();
-		const endDateTime = endDate.toISOString();
-
-		const memberPriceCents = Dinero({
-			amount: Math.round(data.price_member * 100),
-			currency: "EUR",
-		}).getAmount();
-
-		const nonMemberPriceCents =
-			data.is_public && data.price_non_member
-				? Dinero({
-						amount: Math.round(data.price_non_member * 100),
-						currency: "EUR",
-					}).getAmount()
-				: memberPriceCents;
+		const memberPriceCents = cents(data.price_member);
+		// Phoenix needs both prices. Only a members-only workshop, which nobody
+		// else can book, repeats the member price; the schema makes a public one
+		// name its own.
+		const nonMemberPriceCents = data.is_public
+			? cents(data.price_non_member ?? 0)
+			: memberPriceCents;
 
 		const workshopData: WorkshopManagementRequest = {
 			title: data.title,
 			description: data.description || null,
 			location: data.location,
 			...destinationPayload(data),
-			startDate: startDateTime,
-			endDate: endDateTime,
+			startDate: startDate.toISOString(),
+			endDate: new Date(data.workshop_end_date).toISOString(),
 			maxCapacity: data.max_capacity,
 			priceMember: memberPriceCents,
 			priceNonMember: nonMemberPriceCents,
@@ -153,11 +96,14 @@ export const createWorkshop = form(
 				body: workshopData,
 			}),
 			"Failed to create workshop. Please try again later.",
-			attributeDestinationRejection(issue),
+			attributeWorkshopRejection(issue, {
+				isPublic: data.is_public ?? false,
+			}),
 		);
 
 		if (!result.ok) {
-			throw new Error(result.error);
+			// Shown beside the submit button; the form keeps what was entered.
+			invalid(result.error);
 		}
 
 		const workshop = result.data.workshop;
@@ -193,7 +139,7 @@ export const updateWorkshop = form(
 					path: { workshopId },
 				});
 				if (current.error) {
-					throw new Error(
+					invalid(
 						apiErrorMessage(
 							current.error,
 							"Failed to update workshop. Please try again later.",
@@ -202,7 +148,7 @@ export const updateWorkshop = form(
 				}
 				const persisted = new Date(current.data.data.workshop.startDate);
 				if (movesOntoDublinToday(start, persisted, now)) {
-					throw new Error("Workshop cannot be scheduled for today");
+					invalid(issue.workshop_date(SCHEDULED_TODAY));
 				}
 			}
 		}
@@ -234,21 +180,13 @@ export const updateWorkshop = form(
 			announceEmail: data.announce_email,
 		};
 
+		// Locked prices are not submitted, and a members-only workshop submits no
+		// non-member price; both leave the stored value alone.
 		if (data.price_member !== undefined) {
-			updateData.priceMember = Dinero({
-				amount: Math.round(data.price_member * 100),
-				currency: "EUR",
-			}).getAmount();
+			updateData.priceMember = cents(data.price_member);
 		}
-
-		if (data.price_non_member !== undefined) {
-			updateData.priceNonMember =
-				data.is_public && data.price_non_member
-					? Dinero({
-							amount: Math.round(data.price_non_member * 100),
-							currency: "EUR",
-						}).getAmount()
-					: updateData.priceMember;
+		if (data.is_public && data.price_non_member !== undefined) {
+			updateData.priceNonMember = cents(data.price_non_member);
 		}
 
 		const result = await commandResult(
@@ -258,11 +196,14 @@ export const updateWorkshop = form(
 				body: updateData,
 			}),
 			"Failed to update workshop. Please try again later.",
-			attributeDestinationRejection(issue),
+			attributeWorkshopRejection(issue, {
+				isPublic: data.is_public ?? false,
+			}),
 		);
 
 		if (!result.ok) {
-			throw new Error(result.error);
+			// Shown beside the submit button; the form keeps what was entered.
+			invalid(result.error);
 		}
 
 		const workshop = result.data.workshop;

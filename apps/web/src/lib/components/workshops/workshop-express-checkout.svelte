@@ -29,7 +29,6 @@ interface Props {
 	workshopId: string;
 	workshopTitle: string;
 	amount: number; // in cents
-	customerId?: string;
 	onSuccess?: () => void;
 	onCancel?: () => void;
 	/**
@@ -44,7 +43,6 @@ let {
 	workshopId,
 	workshopTitle,
 	amount,
-	customerId,
 	onSuccess,
 	onCancel,
 	onDismissibleChange,
@@ -122,7 +120,7 @@ const { snapshot, send } = useMachine(
 				try {
 					const result = await createPaymentIntent.mutateAsync({
 						path: { workshopId: input.workshopId },
-						body: input.customerId ? { customerId: input.customerId } : {},
+						body: {},
 					});
 					return result.data;
 				} catch (cause) {
@@ -200,7 +198,7 @@ const { snapshot, send } = useMachine(
 		},
 	}),
 	// Input is fixed for this mount; the parent remounts when the workshop changes.
-	{ input: untrack(() => ({ workshopId, customerId })) },
+	{ input: untrack(() => ({ workshopId })) },
 );
 
 onDestroy(teardownPaymentElement);

@@ -215,7 +215,7 @@ test.describe("Beginners waitlist view", () => {
 		await expect(table.getByText(`${removedName} Queue`)).toBeVisible();
 		await expect(table.getByText(`${waitingName} Queue`)).toHaveCount(0);
 		await expect(
-			table.getByText(/^Removed \d{2}\/\d{2}\/\d{4}$/),
+			table.getByText(/^Removed \d{1,2} [A-Z][a-z]{2} \d{4}$/),
 		).toBeVisible();
 
 		await page.getByRole("radio", { name: "Waiting" }).click();

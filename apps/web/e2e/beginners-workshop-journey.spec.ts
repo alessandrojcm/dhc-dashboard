@@ -12,6 +12,10 @@ import {
 } from "./e2eApi";
 import { gotoHydrated } from "./hydration";
 
+/** The Manage link's label: `Manage workshop on Tue 5 Jan 2027`. */
+const manageLink = (isoDate: string) =>
+	`Manage workshop on ${dayjs(isoDate).format("ddd D MMM YYYY")}`;
+
 // ALE-398: the Beginners' Workshop flow end to end, from scheduling to
 // Invitation. Named harness scenarios (`Dhc.E2EHarness.BeginnersWorkshops`)
 // stand in for the clock — the 10:00 Batch pass and the workshop day — and
@@ -144,7 +148,7 @@ test.describe("Beginners' Workshop journey", () => {
 			await expect(row).toContainText(/18:30.*20:15/);
 			await row
 				.getByRole("link", {
-					name: `Manage workshop on ${dayjs(workshopDate).format("ddd D MMM YYYY")}`,
+					name: manageLink(workshopDate),
 				})
 				.click();
 			await expect(page).toHaveURL(
@@ -215,7 +219,7 @@ test.describe("Beginners' Workshop journey", () => {
 
 		const open = async (date: string) => {
 			await gotoHydrated(page, WORKSHOPS_PATH);
-			const link = `Manage workshop on ${date}`;
+			const link = manageLink(date);
 			await page
 				.getByRole("listitem")
 				.filter({ hasText: venue })
@@ -361,7 +365,7 @@ test.describe("Beginners' Workshop journey", () => {
 		await page
 			.getByRole("listitem")
 			.filter({ hasText: venue })
-			.getByRole("link", { name: `Manage workshop on ${date}` })
+			.getByRole("link", { name: manageLink(date) })
 			.click();
 		await expect(page).toHaveURL(
 			/\/dashboard\/beginners-workshop\/workshops\/[0-9a-f-]+$/,
@@ -516,7 +520,7 @@ test.describe("Beginners' Workshop journey", () => {
 			page.getByText("Scheduled 1 Beginners' Workshop"),
 		).toBeVisible();
 
-		const consoleLink = `Manage workshop on ${workshopDate}`;
+		const consoleLink = manageLink(workshopDate);
 		const row = page
 			.getByRole("listitem")
 			.filter({ hasText: venue })
@@ -664,7 +668,9 @@ test.describe("Beginners' Workshop journey", () => {
 			});
 			await gotoHydrated(page, INVITABLE_PATH);
 			await expect(
-				page.getByRole("link", { name: "Invite members", exact: true }),
+				page
+					.getByRole("navigation", { name: "Beginners' Workshop sections" })
+					.getByRole("link", { name: "Invite members", exact: true }),
 			).toBeVisible();
 			await expect(invitableRow).toHaveCount(0);
 		} finally {

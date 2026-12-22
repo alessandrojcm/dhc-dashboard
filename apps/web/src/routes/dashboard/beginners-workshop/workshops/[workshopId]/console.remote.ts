@@ -35,12 +35,12 @@ import {
 	batchesCommandSchema,
 	cancelWorkshopSchema,
 	correctAttendanceSchema,
-	fastTrackNewPersonSchema,
 	fastTrackWaitlistPersonSchema,
 	intakeCommandSchema,
 	reOfferSchema,
 	rescheduleWorkshopSchema,
 } from "#lib/schemas/beginnersWorkshop.js";
+import { fastTrackNewPersonSchema } from "#lib/schemas/beginnersWorkshopNewPerson.js";
 import { beginnersWorkshopCommand } from "#lib/server/beginners-workshops/command.js";
 import {
 	newPersonFormPath,

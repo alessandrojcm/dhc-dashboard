@@ -1,5 +1,5 @@
 <script lang="ts">
-import { tick } from "svelte";
+import { onDestroy, tick } from "svelte";
 import { afterNavigate, goto } from "$app/navigation";
 import { page } from "$app/state";
 import { createMutation, createQuery } from "@tanstack/svelte-query";
@@ -67,6 +67,18 @@ let categorySucceeded = $state(false);
 let definitionSucceeded = $state(false);
 let categoryTimer: ReturnType<typeof setTimeout> | undefined;
 let definitionTimer: ReturnType<typeof setTimeout> | undefined;
+onDestroy(() => {
+	clearTimeout(categoryTimer);
+	clearTimeout(definitionTimer);
+});
+// A new session for everything an editor opens on: a remote form keeps its
+// last issues and `result`, so each session gets a form of its own.
+let categorySession = $state(0);
+let definitionSession = $state(0);
+const categoryForm = $derived(saveCategory.for(`category-${categorySession}`));
+const definitionForm = $derived(
+	saveDefinition.for(`definition-${definitionSession}`),
+);
 let propertyEditorOpen = $state(false);
 let editingOptionId = $state<string | undefined>();
 let optionDrafts = $state<Record<string, { label: string; position: number }>>(
@@ -165,17 +177,27 @@ const optionRetire = createMutation(() => ({
 		toast.error(apiErrorMessage(error, "Clear or migrate active values first")),
 }));
 
+function startDefinitionSession() {
+	definitionSession += 1;
+	definitionSucceeded = false;
+	clearTimeout(definitionTimer);
+}
+function startCategorySession() {
+	categorySession += 1;
+	categorySucceeded = false;
+	clearTimeout(categoryTimer);
+}
 function resetDefinition() {
+	startDefinitionSession();
 	editingDefinition = undefined;
 	definitionLabel = "";
 	definitionType = "text";
 	definitionRequired = false;
 	identifyingPosition = "";
 	propertyEditorOpen = false;
-	definitionSucceeded = false;
-	clearTimeout(definitionTimer);
 }
 function editDefinition(definition: InventoryPropertyDefinition) {
+	startDefinitionSession();
 	editingDefinition = definition;
 	definitionLabel = definition.label;
 	definitionType = definition.valueType;
@@ -191,6 +213,7 @@ async function editCategory(
 	category: InventoryCategory,
 	trigger?: HTMLElement,
 ) {
+	startCategorySession();
 	categoryEditorTrigger = trigger ?? null;
 	editingCategory = category;
 	categoryName = category.name;
@@ -200,6 +223,7 @@ async function editCategory(
 	categoryNameInput?.focus();
 }
 async function addCategory(trigger: HTMLElement) {
+	startCategorySession();
 	categoryEditorTrigger = trigger;
 	editingCategory = undefined;
 	categoryName = "";
@@ -209,12 +233,11 @@ async function addCategory(trigger: HTMLElement) {
 	categoryNameInput?.focus();
 }
 function cancelCategoryEdit() {
+	startCategorySession();
 	editingCategory = undefined;
 	categoryName = "";
 	categoryDescription = "";
 	categoryEditorOpen = false;
-	categorySucceeded = false;
-	clearTimeout(categoryTimer);
 }
 function optionDraft(option: { id: string; label: string; position: number }) {
 	return (
@@ -244,21 +267,31 @@ function cancelOptionEdit(optionId: string) {
 	delete optionDrafts[optionId];
 	editingOptionId = undefined;
 }
-function handleCategorySave(result: typeof saveCategory.result) {
+function handleCategorySave(
+	result: typeof saveCategory.result,
+	session: number,
+) {
 	if (!result) return;
 	// Errors render inline in the sheet; success flashes the submit button
 	// green and then closes — no toast to linger over the list.
 	if (!result.ok) return;
-	categorySucceeded = true;
 	refreshAll();
+	// The sheet was dismissed while saving: leave the editor open now alone.
+	if (session !== categorySession) return;
+	categorySucceeded = true;
 	clearTimeout(categoryTimer);
 	categoryTimer = setTimeout(() => cancelCategoryEdit(), 650);
 }
-function handleDefinitionSave(result: typeof saveDefinition.result) {
+function handleDefinitionSave(
+	result: typeof saveDefinition.result,
+	session: number,
+) {
 	if (!result) return;
 	if (!result.ok) return;
-	definitionSucceeded = true;
 	refreshAll();
+	// Another property was opened while saving: leave that editor alone.
+	if (session !== definitionSession) return;
+	definitionSucceeded = true;
 	clearTimeout(definitionTimer);
 	definitionTimer = setTimeout(() => resetDefinition(), 650);
 }
@@ -546,14 +579,16 @@ function handleOptionUpdate(result: typeof updateOption.result) {
 					</div>
 
 					{#if propertyEditorOpen}<form
-							{...saveDefinition.enhance(async (form) => {
-								if (await form.submit()) handleDefinitionSave(form.result);
+							{...definitionForm.enhance(async (form) => {
+								const session = definitionSession;
+								if (await form.submit())
+									handleDefinitionSave(form.result, session);
 							})}
 							class="grid gap-4 p-5 sm:grid-cols-2 sm:p-6 xl:grid-cols-12"
 						>
 							<input
 								type="hidden"
-								name={saveDefinition.fields.categoryId.as(
+								name={definitionForm.fields.categoryId.as(
 									"hidden",
 									selectedCategoryId ?? "",
 								).name}
@@ -561,7 +596,7 @@ function handleOptionUpdate(result: typeof updateOption.result) {
 							/>
 							<input
 								type="hidden"
-								name={saveDefinition.fields.definitionId.as(
+								name={definitionForm.fields.definitionId.as(
 									"hidden",
 									editingDefinition?.id ?? "",
 								).name}
@@ -569,7 +604,7 @@ function handleOptionUpdate(result: typeof updateOption.result) {
 							/>
 							<input
 								type="hidden"
-								name={saveDefinition.fields.valueType.as(
+								name={definitionForm.fields.valueType.as(
 									"hidden",
 									definitionType,
 								).name}
@@ -577,7 +612,7 @@ function handleOptionUpdate(result: typeof updateOption.result) {
 							/>
 							<input
 								type="hidden"
-								name={saveDefinition.fields.required.as(
+								name={definitionForm.fields.required.as(
 									"hidden",
 									String(definitionRequired),
 								).name}
@@ -585,23 +620,23 @@ function handleOptionUpdate(result: typeof updateOption.result) {
 							/>
 							<input
 								type="hidden"
-								name={saveDefinition.fields.identifyingPosition.as(
+								name={definitionForm.fields.identifyingPosition.as(
 									"hidden",
 									identifyingPosition,
 								).name}
 								value={identifyingPosition}
 							/>
-							{#each saveDefinition.fields.allIssues() as issue, index (`${issue.message}-${index}`)}<p
+							{#each definitionForm.fields.allIssues() as issue, index (`${issue.message}-${index}`)}<p
 									role="alert"
 									class="text-sm text-destructive sm:col-span-2 xl:col-span-12"
 								>
 									{issue.message}
 								</p>{/each}
-							{#if saveDefinition.result && !saveDefinition.result.ok}<p
+							{#if definitionForm.result && !definitionForm.result.ok}<p
 									role="alert"
 									class="text-sm text-destructive sm:col-span-2 xl:col-span-12"
 								>
-									{saveDefinition.result.error}
+									{definitionForm.result.error}
 								</p>{/if}
 							<div class="sm:col-span-2 xl:col-span-12">
 								<h3 class="font-heading text-lg font-bold">
@@ -620,7 +655,7 @@ function handleOptionUpdate(result: typeof updateOption.result) {
 									maxlength={100}
 									placeholder="e.g. Jacket size"
 									required
-									name={saveDefinition.fields.label.as("text").name}
+									name={definitionForm.fields.label.as("text").name}
 									bind:value={definitionLabel}
 								/>
 							</div>
@@ -692,8 +727,8 @@ function handleOptionUpdate(result: typeof updateOption.result) {
 								<SubmitButton
 									type="submit"
 									class="min-w-36"
-									disabled={saveDefinition.pending > 0}
-									pending={saveDefinition.pending > 0}
+									disabled={definitionForm.pending > 0}
+									pending={definitionForm.pending > 0}
 									succeeded={definitionSucceeded}
 									pendingLabel={editingDefinition ? "Saving…" : "Adding…"}
 									successLabel={editingDefinition ? "Saved" : "Added"}
@@ -1130,28 +1165,29 @@ function handleOptionUpdate(result: typeof updateOption.result) {
 			</div>
 		</Sheet.Header>
 		<form
-			{...saveCategory.enhance(async (form) => {
-				if (await form.submit()) handleCategorySave(form.result);
+			{...categoryForm.enhance(async (form) => {
+				const session = categorySession;
+				if (await form.submit()) handleCategorySave(form.result, session);
 			})}
 			class="flex min-h-0 flex-1 flex-col"
 		>
 			<input
 				type="hidden"
-				name={saveCategory.fields.id.as("hidden", editingCategory?.id ?? "")
+				name={categoryForm.fields.id.as("hidden", editingCategory?.id ?? "")
 					.name}
 				value={editingCategory?.id ?? ""}
 			/>
-			{#each saveCategory.fields.allIssues() as issue, index (`${issue.message}-${index}`)}<p
+			{#each categoryForm.fields.allIssues() as issue, index (`${issue.message}-${index}`)}<p
 					role="alert"
 					class="mx-5 mt-4 text-sm text-destructive sm:mx-6"
 				>
 					{issue.message}
 				</p>{/each}
-			{#if saveCategory.result && !saveCategory.result.ok}<p
+			{#if categoryForm.result && !categoryForm.result.ok}<p
 					role="alert"
 					class="mx-5 mt-4 text-sm text-destructive sm:mx-6"
 				>
-					{saveCategory.result.error}
+					{categoryForm.result.error}
 				</p>{/if}
 			<div
 				class="min-h-0 flex-1 space-y-5 overflow-y-auto bg-muted/20 p-5 sm:p-6"
@@ -1166,7 +1202,7 @@ function handleOptionUpdate(result: typeof updateOption.result) {
 							maxlength={50}
 							placeholder="e.g. Training swords"
 							required
-							name={saveCategory.fields.name.as("text").name}
+							name={categoryForm.fields.name.as("text").name}
 							bind:value={categoryName}
 						/>
 					</div>
@@ -1177,7 +1213,7 @@ function handleOptionUpdate(result: typeof updateOption.result) {
 							class="h-11"
 							maxlength={500}
 							placeholder="What belongs in this category?"
-							name={saveCategory.fields.description.as("text").name}
+							name={categoryForm.fields.description.as("text").name}
 							bind:value={categoryDescription}
 						/>
 						<p class="mt-2 text-xs leading-relaxed text-muted-foreground">
@@ -1199,8 +1235,8 @@ function handleOptionUpdate(result: typeof updateOption.result) {
 				<SubmitButton
 					type="submit"
 					class="flex-1"
-					disabled={saveCategory.pending > 0}
-					pending={saveCategory.pending > 0}
+					disabled={categoryForm.pending > 0}
+					pending={categoryForm.pending > 0}
 					succeeded={categorySucceeded}
 					pendingLabel={editingCategory ? "Saving…" : "Adding…"}
 					successLabel={editingCategory ? "Saved" : "Added"}

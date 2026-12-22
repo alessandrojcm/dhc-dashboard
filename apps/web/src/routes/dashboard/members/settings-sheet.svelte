@@ -12,21 +12,31 @@ const props: {
 	initialValue: string;
 } = $props();
 let isOpen = $state(false);
+// Kept here, not read from the remote form: its `result` outlives the sheet.
+let saveError = $state<string | null>(null);
 
 initForm(updateMemberSettings, () => ({
 	insuranceFormLink: props.initialValue,
 }));
 
-$effect(() => {
-	const result = updateMemberSettings.result;
-	if (result?.success) {
-		toast.success(result.success);
-		isOpen = false;
+const settingsForm = updateMemberSettings.enhance(async (form) => {
+	saveError = null;
+	if (!(await form.submit()) || !form.result) return;
+	if (!form.result.ok) {
+		saveError = form.result.error;
+		return;
 	}
+	toast.success("Settings updated successfully");
+	isOpen = false;
 });
+
+function openSettings() {
+	saveError = null;
+	isOpen = true;
+}
 </script>
 
-<Button variant="outline" onclick={() => (isOpen = true)}>
+<Button variant="outline" onclick={openSettings}>
 	<Lock class="mr-2 h-4 w-4" />
 	Settings
 </Button>
@@ -39,7 +49,7 @@ $effect(() => {
 				>Configure your members settings here.</Sheet.Description
 			>
 		</Sheet.Header>
-		<form {...updateMemberSettings} class="space-y-4 mt-4 p-8">
+		<form {...settingsForm} class="space-y-4 mt-4 p-8">
 			<Field.Field>
 				{@const fieldProps =
 					updateMemberSettings.fields.insuranceFormLink.as("url")}
@@ -54,7 +64,14 @@ $effect(() => {
 					<Field.Error>{issue.message}</Field.Error>
 				{/each}
 			</Field.Field>
-			<Button type="submit" class="w-full">Save Settings</Button>
+			{#if saveError}
+				<Field.Error>{saveError}</Field.Error>
+			{/if}
+			<Button
+				type="submit"
+				class="w-full"
+				disabled={!!updateMemberSettings.pending}>Save Settings</Button
+			>
 		</form>
 	</Sheet.Content>
 </Sheet.Root>

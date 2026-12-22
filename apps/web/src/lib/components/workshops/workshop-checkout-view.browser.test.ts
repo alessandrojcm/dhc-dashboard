@@ -119,7 +119,7 @@ test("a live actor drives the view through confirmation without creating a new p
 				completeRegistration: fromPromise(completeRegistration),
 			},
 		}),
-		{ input: { workshopId: "ws-1", customerId: "cus_1" } },
+		{ input: { workshopId: "ws-1" } },
 	).start();
 	await waitFor(actor, (snapshot) => snapshot.matches("ready"));
 

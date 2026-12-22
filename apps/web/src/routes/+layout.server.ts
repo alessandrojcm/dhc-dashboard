@@ -9,6 +9,5 @@ export const load: LayoutServerLoad = async ({ locals, cookies }) => {
 			: await getPhoenixSession(cookies);
 	return {
 		session,
-		cookies: cookies.getAll(),
 	};
 };

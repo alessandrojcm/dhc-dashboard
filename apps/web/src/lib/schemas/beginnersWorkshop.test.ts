@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import * as v from "valibot";
 import {
 	deletePersonSchema,
-	fastTrackNewPersonSchema,
 	fastTrackWaitlistPersonSchema,
 	rescheduleWorkshopSchema,
 	scheduleWorkshopsSchema,
@@ -12,6 +11,7 @@ import {
 	withdrawPersonSchema,
 	workshopStaffSchema,
 } from "#lib/schemas/beginnersWorkshop.js";
+import { fastTrackNewPersonSchema } from "#lib/schemas/beginnersWorkshopNewPerson.js";
 
 const shared = {
 	venue: "  St. Andrew's Hall ",

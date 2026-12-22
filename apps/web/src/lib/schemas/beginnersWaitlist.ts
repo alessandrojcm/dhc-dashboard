@@ -4,13 +4,15 @@ import {
 	dateOfBirth,
 	email,
 	gender,
-	guardianEntries,
-	guardianRules,
 	isMinor,
-	phoneNumber,
 	pronouns,
 	requiredText,
 } from "#lib/schemas/fields.js";
+import {
+	guardianEntries,
+	guardianRules,
+	phoneNumber,
+} from "#lib/schemas/phone-fields.js";
 import { SocialMediaConsent } from "#lib/types.js";
 
 /**
