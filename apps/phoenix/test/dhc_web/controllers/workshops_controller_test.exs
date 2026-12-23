@@ -1365,7 +1365,11 @@ defmodule DhcWeb.WorkshopsControllerTest do
         |> auth_conn("workshop_coordinator")
         |> get("/api/workshops/#{to_uuid(workshop.id)}/attendees")
 
-      assert %{"data" => %{"attendees" => [attendee]}} = json_response(conn, 200)
+      assert %{"data" => %{"attendees" => [attendee], "workshop" => summary}} =
+               json_response(conn, 200)
+
+      assert summary["checkInOpensAt"] ==
+               workshop.start_date |> DateTime.add(-1, :hour) |> DateTime.to_iso8601()
 
       assert attendee["participant"] == %{
                "type" => "member",
@@ -1680,10 +1684,11 @@ defmodule DhcWeb.WorkshopsControllerTest do
       assert %{attendance_status: "pending"} = Repo.get(Dhc.Workshops.Registration, active.id)
     end
 
-    test "rejects attendance updates before the Workshop has started", %{conn: conn} do
+    test "rejects attendance updates more than 1 hour before the start", %{conn: conn} do
       workshop =
         WorkshopFixtures.workshop_fixture(
-          start_date: DateTime.utc_now() |> DateTime.add(1, :hour) |> DateTime.truncate(:second)
+          start_date:
+            DateTime.utc_now() |> DateTime.add(61, :minute) |> DateTime.truncate(:second)
         )
 
       %{auth_user_id: user_id} = WorkshopFixtures.member_fixture()
@@ -1706,10 +1711,39 @@ defmodule DhcWeb.WorkshopsControllerTest do
 
       assert %{
                "errors" => %{
-                 "detail" => "Cannot update attendance before the Workshop has started"
+                 "detail" => "Check-in opens 1 hour before the Workshop starts"
                }
              } =
                json_response(conn, 422)
+    end
+
+    test "accepts attendance from 1 hour before the start", %{conn: conn} do
+      workshop =
+        WorkshopFixtures.workshop_fixture(
+          start_date:
+            DateTime.utc_now() |> DateTime.add(59, :minute) |> DateTime.truncate(:second)
+        )
+
+      %{auth_user_id: user_id} = WorkshopFixtures.member_fixture()
+
+      registration =
+        WorkshopFixtures.registration_fixture(
+          workshop_id: workshop.id,
+          member_user_id: user_id,
+          status: "confirmed"
+        )
+
+      conn =
+        conn
+        |> auth_conn("president")
+        |> patch("/api/workshops/#{to_uuid(workshop.id)}/attendance", %{
+          "updates" => [
+            %{"registrationId" => to_uuid(registration.id), "attendanceStatus" => "attended"}
+          ]
+        })
+
+      assert %{"data" => %{"registrations" => [%{"attendanceStatus" => "attended"}]}} =
+               json_response(conn, 200)
     end
 
     test "requires a Workshop coordinator management role", %{conn: conn} do

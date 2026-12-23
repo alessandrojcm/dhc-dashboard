@@ -12,7 +12,7 @@ import { toast } from "svelte-sonner";
 import { Button } from "#lib/components/ui/button/index.js";
 import DatePicker from "#lib/components/ui/date-picker.svelte";
 import * as Dialog from "#lib/components/ui/dialog/index.js";
-import WorkshopDialog from "#lib/components/beginners-workshops/workshop-dialog.svelte";
+import WorkshopDialog from "#lib/components/workshop-dialog.svelte";
 import * as Field from "#lib/components/ui/field/index.js";
 import { Input } from "#lib/components/ui/input/index.js";
 import { feeInEuro } from "#lib/beginners-workshops/presentation.js";

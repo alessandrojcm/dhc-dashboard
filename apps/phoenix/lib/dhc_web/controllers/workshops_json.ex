@@ -204,6 +204,7 @@ defmodule DhcWeb.WorkshopsJSON do
       destinationPlaceId: workshop.destination_place_id,
       startDate: workshop.start_date,
       endDate: workshop.end_date,
+      checkInOpensAt: Dhc.Workshops.check_in_opens_at(workshop.start_date),
       maxCapacity: workshop.max_capacity,
       priceMember: workshop.price_member,
       priceNonMember: workshop.price_non_member,

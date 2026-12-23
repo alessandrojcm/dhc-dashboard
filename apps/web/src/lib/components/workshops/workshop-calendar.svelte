@@ -254,18 +254,13 @@ const options = $derived({
 </div>
 
 <Dialog.Root bind:open={dialogOpen}>
-	<Dialog.Content
-		class="max-h-[calc(100dvh-2rem)] max-w-2xl gap-0 overflow-hidden p-0 sm:max-w-2xl"
-		showCloseButton={false}
-	>
-		{#if selectedEvent}
-			<WorkshopEventModal
-				calendarEvent={selectedEvent}
-				{onInterestToggle}
-				onClose={() => (dialogOpen = false)}
-			/>
-		{/if}
-	</Dialog.Content>
+	{#if selectedEvent}
+		<WorkshopEventModal
+			calendarEvent={selectedEvent}
+			{onInterestToggle}
+			onClose={() => (dialogOpen = false)}
+		/>
+	{/if}
 </Dialog.Root>
 
 <style>

@@ -2,16 +2,15 @@
  * ALE-390: how the door view words and filters Phoenix's door read model;
  * ALE-391: the Finish button and the finalised summary.
  * The check-in window and who has a seat are Phoenix's judgement
- * (`WorkshopPolicy.check_in_window/2`, `DoorView`); this module only names,
- * counts and filters them. Instants are shown on the Europe/Dublin clock.
+ * (`WorkshopPolicy.check_in_window/2`, `DoorView`); this module only words
+ * them for the shared door roster (`#lib/door/roster.js`). Instants are shown on the Europe/Dublin clock.
  */
 import type {
 	BeginnersWorkshopDoor,
 	BeginnersWorkshopDoorPerson,
 } from "@dhc/api-client";
 import { formatDublinInstant, formatDublinTime } from "#lib/club-calendar.js";
-
-export type DoorFilter = "to_arrive" | "in" | "all";
+import type { DoorEntry } from "#lib/door/roster.js";
 
 /** The person's own name, `""` once they were anonymised. */
 function ownName(person: BeginnersWorkshopDoorPerson): string {
@@ -23,33 +22,23 @@ export function doorName(person: BeginnersWorkshopDoorPerson): string {
 	return ownName(person) || "Personal details removed";
 }
 
-/** The "N of M in" counter: everyone with a seat, and how many are in. */
-export function doorCount(door: BeginnersWorkshopDoor) {
-	const total = door.people.length;
-	const checkedIn = door.people.filter((person) => person.checkedIn).length;
-	return { checkedIn, total, label: `${checkedIn} of ${total} in` };
-}
-
 /**
- * The people shown: a name search looks through everyone (so a person
- * already in is still found); otherwise the To arrive / In / All filter.
- * The search reads only the person's own name, never the placeholder shown
- * for an anonymised person, so "removed" does not find everyone anonymised.
+ * The people as the shared door roster lists them. Check-in is offered to a
+ * paid person while Phoenix says the window is open. A search reads only the
+ * person's own name, never the placeholder shown for an anonymised person, so
+ * "removed" does not find everyone anonymised.
  */
-export function visiblePeople(
-	people: BeginnersWorkshopDoorPerson[],
-	filter: DoorFilter,
-	search: string,
-): BeginnersWorkshopDoorPerson[] {
-	const query = search.trim().toLocaleLowerCase();
-	if (query) {
-		return people.filter((person) =>
-			ownName(person).toLocaleLowerCase().includes(query),
-		);
-	}
-	if (filter === "to_arrive") return people.filter((p) => !p.checkedIn);
-	if (filter === "in") return people.filter((p) => p.checkedIn);
-	return people;
+export function doorEntries(
+	door: BeginnersWorkshopDoor,
+): DoorEntry<BeginnersWorkshopDoorPerson>[] {
+	return door.people.map((person) => ({
+		id: person.id,
+		name: doorName(person),
+		searchText: ownName(person),
+		checkedIn: person.checkedIn ? checkedInLine(person.checkedIn) : null,
+		canCheckIn: door.checkIn.window === "open" && person.state === "paid",
+		person,
+	}));
 }
 
 /** What the door says about the check-in window, or `null` while it is open. */
@@ -65,7 +54,7 @@ export function windowNotice(door: BeginnersWorkshopDoor): string | null {
 }
 
 /** `In 18:45 · by Aoife Coach`. */
-export function checkedInLine(
+function checkedInLine(
 	checkedIn: NonNullable<BeginnersWorkshopDoorPerson["checkedIn"]>,
 ): string {
 	return `In ${formatDublinTime(checkedIn.at)} · by ${checkedIn.by}`;

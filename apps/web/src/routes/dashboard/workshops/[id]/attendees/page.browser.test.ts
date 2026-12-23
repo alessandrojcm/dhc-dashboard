@@ -16,6 +16,7 @@ const attendeesResponse: WorkshopAttendeesResponse = {
 		workshop: {
 			id,
 			title: "Longsword basics",
+			checkInOpensAt: "2026-10-10T17:00:00Z",
 			isPublic: false,
 			status: "published",
 			interestCount: 0,

@@ -58,7 +58,7 @@ defmodule DhcWeb.WorkshopsHTTP do
         {422, "Refund already requested for this registration", :already_requested},
 
       # ── 422 attendance ───────────────────────────────────────────
-      not_started: {422, "Cannot update attendance before the Workshop has started"},
+      check_in_not_open: {422, "Check-in opens 1 hour before the Workshop starts"},
       invalid_attendee: {422, "Attendance updates must target active Workshop attendees"},
       invalid_updates: {422, "Invalid attendance updates"},
       attendance_updates_required: {422, "Attendance updates are required"},

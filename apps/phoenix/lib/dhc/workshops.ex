@@ -921,16 +921,23 @@ defmodule Dhc.Workshops do
     }
   end
 
+  @check_in_lead_minutes 60
+
+  @doc "When attendance can first be marked: 1 hour before the Workshop starts."
+  @spec check_in_opens_at(DateTime.t()) :: DateTime.t()
+  def check_in_opens_at(%DateTime{} = start_date),
+    do: DateTime.add(start_date, -@check_in_lead_minutes * 60, :second)
+
   @doc """
   Atomically records coordinator attendance updates for active Workshop attendees.
 
-  Attendance can only be marked once the Workshop has started. Every update in
+  Attendance can only be marked once check-in is open (`check_in_opens_at/1`). Every update in
   the batch must target a pending or confirmed registration belonging to that
   Workshop; otherwise no registrations are changed.
   """
   @spec update_workshop_attendance(binary(), binary(), [map()]) ::
           {:ok, [Registration.t()]}
-          | {:error, :not_found | :not_started | :invalid_attendee | :invalid_updates}
+          | {:error, :not_found | :check_in_not_open | :invalid_attendee | :invalid_updates}
   def update_workshop_attendance(workshop_id, marked_by, updates)
       when is_binary(workshop_id) and is_binary(marked_by) and is_list(updates) do
     Repo.transaction(fn -> update_workshop_attendance_locked(workshop_id, marked_by, updates) end)
@@ -944,7 +951,7 @@ defmodule Dhc.Workshops do
     with :ok <- ensure_attendance_updates_present(updates),
          %Workshop{} = workshop <-
            Repo.one(from(w in Workshop, where: w.id == ^workshop_id, lock: "FOR UPDATE")),
-         :ok <- ensure_workshop_started(workshop),
+         :ok <- ensure_check_in_open(workshop),
          :ok <- ensure_unique_attendance_registration_ids(updates),
          {:ok, registrations} <- active_attendance_registrations(workshop_id, updates) do
       persist_attendance_updates(updates, registrations, marked_by)
@@ -1179,10 +1186,10 @@ defmodule Dhc.Workshops do
   defp ensure_attendance_updates_present([]), do: {:error, :invalid_updates}
   defp ensure_attendance_updates_present(_updates), do: :ok
 
-  defp ensure_workshop_started(%Workshop{start_date: start_date}) do
-    if DateTime.compare(start_date, DateTime.utc_now()) in [:lt, :eq],
+  defp ensure_check_in_open(%Workshop{start_date: start_date}) do
+    if DateTime.compare(check_in_opens_at(start_date), DateTime.utc_now()) in [:lt, :eq],
       do: :ok,
-      else: {:error, :not_started}
+      else: {:error, :check_in_not_open}
   end
 
   defp ensure_unique_attendance_registration_ids(updates) do

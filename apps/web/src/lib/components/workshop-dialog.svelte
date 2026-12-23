@@ -41,6 +41,8 @@ let alertRef = $state<HTMLDivElement | null>(null);
 	gap: 0;
 	padding: 0;
 	overflow: hidden;
+	/* A nowrap line in the body truncates instead of widening the dialog. */
+	grid-template-columns: minmax(0, 1fr);
 	grid-template-rows: auto minmax(0, 1fr);
 	background: hsl(var(--background));
 	color: hsl(var(--foreground));

@@ -5,7 +5,7 @@ import { Lock, LockOpen, LoaderCircle } from "@lucide/svelte";
 import { invalidate } from "$app/navigation";
 import { toast } from "svelte-sonner";
 import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
-import WorkshopDialog from "#lib/components/beginners-workshops/workshop-dialog.svelte";
+import WorkshopDialog from "#lib/components/workshop-dialog.svelte";
 import { Badge } from "#lib/components/ui/badge/index.js";
 import { Button } from "#lib/components/ui/button/index.js";
 

@@ -1219,6 +1219,25 @@ test.describe("Workshop Management", () => {
 			});
 		});
 
+		test("the door says when check-in opens before the workshop starts", async ({
+			page,
+			context,
+		}) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await loginAsUser(context, adminData.email);
+			await gotoHydrated(page, `/dashboard/workshops/${workshopId}/attendees`);
+			await page.getByRole("link", { name: "Door check-in" }).click();
+
+			await expect(page).toHaveURL(`/dashboard/workshops/${workshopId}/door`);
+			await expect(
+				page.getByRole("heading", { name: workshopTitle, exact: true }),
+			).toBeVisible();
+			await expect(page.getByTestId("door-window")).toContainText(
+				"Check-in opens",
+			);
+			await expect(page.getByTestId("door-person")).toHaveCount(3);
+		});
+
 		test("opens the refund popover and processes a refund", async ({
 			page,
 			context,

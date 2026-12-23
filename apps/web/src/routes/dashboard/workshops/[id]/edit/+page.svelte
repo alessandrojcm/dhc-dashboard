@@ -12,8 +12,8 @@ function handleSuccess() {
 </script>
 
 <div class="w-full space-y-8 px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
-	<div class="flex items-center justify-between">
-		<h1 class="text-3xl font-bold">Edit Workshop</h1>
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<h1 class="text-2xl font-bold sm:text-3xl">Edit Workshop</h1>
 		<Button variant="outline" href="/dashboard/workshops"
 			>Back to Workshops</Button
 		>

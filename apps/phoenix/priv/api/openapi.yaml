@@ -4070,8 +4070,8 @@ paths:
         Records attendance for a batch of active Workshop attendees. Phoenix
         derives the marker from the authenticated coordinator JWT, accepts only
         pending/confirmed registrations belonging to this Workshop, and rejects
-        the entire batch if any update is invalid. Attendance is available only
-        once the Workshop has started. Requires `workshop_coordinator`,
+        the entire batch if any update is invalid. Attendance is available from
+        1 hour before the Workshop starts (`checkInOpensAt`). Requires `workshop_coordinator`,
         `president`, or `admin`; `beginners_coordinator` is not authorized.
       security:
         - bearerAuth: []
@@ -13426,6 +13426,7 @@ components:
       required:
         - id
         - title
+        - checkInOpensAt
         - isPublic
         - status
         - interestCount
@@ -13477,6 +13478,10 @@ components:
           type: string
           format: date-time
           nullable: true
+        checkInOpensAt:
+          type: string
+          format: date-time
+          description: When attendance can first be marked, 1 hour before the start.
         maxCapacity:
           type: integer
           minimum: 0
