@@ -12,7 +12,7 @@ import { toast } from "svelte-sonner";
 import { formatCivilDate } from "#lib/club-calendar.js";
 import { Button } from "#lib/components/ui/button/index.js";
 import * as Dialog from "#lib/components/ui/dialog/index.js";
-import WorkshopDialog from "#lib/components/beginners-workshops/workshop-dialog.svelte";
+import WorkshopDialog from "#lib/components/workshop-dialog.svelte";
 import { workshopStaffSchema } from "#lib/schemas/beginnersWorkshop.js";
 import StaffPickers from "./staff-pickers.svelte";
 import { setWorkshopStaff } from "./workshops.remote";

@@ -11,7 +11,7 @@ import type { BeginnersWorkshopRefundChoice } from "@dhc/api-client";
 import type { QueryClient } from "@tanstack/svelte-query";
 import { personScope } from "#lib/beginners-workshops/refunds/scope.js";
 import { DELETE_DESCRIPTION } from "#lib/beginners-workshops/refunds/wording.js";
-import WorkshopDialog from "#lib/components/beginners-workshops/workshop-dialog.svelte";
+import WorkshopDialog from "#lib/components/workshop-dialog.svelte";
 import { Button } from "#lib/components/ui/button/index.js";
 import * as Dialog from "#lib/components/ui/dialog/index.js";
 import { deletePersonSchema } from "#lib/schemas/beginnersWorkshop.js";

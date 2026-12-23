@@ -1,4 +1,4 @@
-import "../../../app.css";
+import "../../app.css";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";

@@ -103,6 +103,7 @@ function getLink(item: string): string {
 const WORKSHOP_ID_ROUTES = new Set([
 	"/dashboard/workshops/[id]/edit",
 	"/dashboard/workshops/[id]/attendees",
+	"/dashboard/workshops/[id]/door",
 ]);
 
 function getBreadcrumbLabel(item: string, index: number): string {
@@ -134,7 +135,7 @@ function getBreadcrumbLabel(item: string, index: number): string {
 			: "Member profile";
 	}
 	if (item === page.params.id && WORKSHOP_ID_ROUTES.has(page.route.id ?? "")) {
-		// SAFETY: the attendees load returns Phoenix's WorkshopAttendeesResponse
+		// SAFETY: the attendees and door loads return Phoenix's WorkshopAttendeesResponse
 		// envelope verbatim (`{ data: { workshop } }`); only `title` is read.
 		const attendeesEnvelope = page.data.attendeesResponse as
 			| { data?: { workshop?: { title?: string } } }

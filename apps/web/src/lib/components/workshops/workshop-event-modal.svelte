@@ -4,6 +4,7 @@ import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
 import { Badge } from "#lib/components/ui/badge/index.js";
 import * as Dialog from "#lib/components/ui/dialog/index.js";
 import * as Popover from "#lib/components/ui/popover/index.js";
+import WorkshopDialog from "#lib/components/workshop-dialog.svelte";
 import RegistrationMeter from "./registration-meter.svelte";
 import {
 	Calendar,
@@ -16,7 +17,7 @@ import {
 	TriangleAlert,
 	CircleCheckBig,
 	Pencil,
-	X,
+	DoorOpen,
 } from "@lucide/svelte";
 import { createMutation, useQueryClient } from "@tanstack/svelte-query";
 import { toast } from "svelte-sonner";
@@ -196,17 +197,8 @@ let hasCopyError = $state(false);
 const hasEditAction = $derived(!!event.handleEdit);
 </script>
 
-<div class="flex max-h-[calc(100dvh-2rem)] w-full flex-col">
-	<Dialog.Close
-		class="absolute top-2 right-2 z-10 inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
-	>
-		<X aria-hidden="true" class="size-5" />
-		<span class="sr-only">Close workshop details</span>
-	</Dialog.Close>
-
-	<header
-		class="shrink-0 border-b border-border/80 px-5 py-5 pr-12 sm:px-6 sm:py-6 sm:pr-14"
-	>
+<WorkshopDialog wide>
+	<Dialog.Header>
 		<div class="flex flex-wrap items-center gap-2">
 			<Badge variant={getStatusVariant(workshop.status)} class="capitalize">
 				{workshop.status}
@@ -215,17 +207,13 @@ const hasEditAction = $derived(!!event.handleEdit);
 				>{workshop.isPublic ? "Public" : "Members only"}</Badge
 			>
 		</div>
-		<Dialog.Title class="mt-3 text-xl font-bold leading-tight sm:text-2xl">
-			{workshop.title}
-		</Dialog.Title>
-		<Dialog.Description class="mt-1.5 text-sm leading-6 text-muted-foreground">
+		<Dialog.Title>{workshop.title}</Dialog.Title>
+		<Dialog.Description>
 			{getStatusDescription(workshop.status)}
 		</Dialog.Description>
-	</header>
+	</Dialog.Header>
 
-	<div
-		class="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6"
-	>
+	<div class="workshop-dialog-body space-y-6">
 		<section aria-labelledby="schedule-heading">
 			<h3 id="schedule-heading" class="text-sm font-bold">Schedule</h3>
 			<dl class="mt-3 grid gap-3 sm:grid-cols-2">
@@ -453,60 +441,10 @@ const hasEditAction = $derived(!!event.handleEdit);
 				</div>
 			</dl>
 		</section>
-	</div>
-
-	<footer
-		class="shrink-0 border-t border-border/80 bg-muted/20 px-5 py-4 sm:px-6"
-	>
-		{#if workshop.status === "planned" && (workshop.announceEmail || workshop.announceDiscord)}
-			<p class="mb-3 text-sm text-muted-foreground">
-				Publishing announces this workshop by {getAnnouncementLabel()}.
-			</p>
-		{/if}
-		<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-			{#if workshop.status === "planned"}
-				<Button
-					onclick={handlePublish}
-					disabled={publishMutation.isPending}
-					class="min-h-11 w-full sm:w-auto"
-				>
-					{#if publishMutation.isPending}
-						<LoaderCircle class="animate-spin" />
-					{:else}
-						<CircleCheckBig />
-					{/if}
-					Publish workshop
-				</Button>
-			{:else if canViewAttendees}
-				<Button
-					href={resolve("/dashboard/workshops/[id]/attendees", {
-						id: workshop.id,
-					})}
-					class="min-h-11 w-full sm:w-auto"
-				>
-					<Users aria-hidden="true" />
-					{workshop.status === "published"
-						? "Manage attendees"
-						: "View attendees"}
-				</Button>
-			{/if}
-
-			{#if hasEditAction}
-				<Button
-					variant="outline"
-					onclick={handleEdit}
-					data-testid="edit-workshop-button"
-					class="min-h-11 w-full bg-background sm:w-auto"
-				>
-					<Pencil aria-hidden="true" />
-					Edit workshop
-				</Button>
-			{/if}
-		</div>
 
 		{#if workshop.status === "published" || workshop.status === "planned"}
 			<div
-				class="mt-4 flex flex-col gap-3 border-t border-border/70 pt-4 sm:flex-row sm:items-center sm:justify-between"
+				class="flex flex-col gap-3 border-t border-border/70 pt-5 sm:flex-row sm:items-center sm:justify-between"
 			>
 				<div>
 					<p class="text-xs font-bold">Danger zone</p>
@@ -612,5 +550,60 @@ const hasEditAction = $derived(!!event.handleEdit);
 				{/if}
 			</div>
 		{/if}
-	</footer>
-</div>
+
+		<Dialog.Footer class="flex-col">
+			{#if workshop.status === "planned" && (workshop.announceEmail || workshop.announceDiscord)}
+				<p class="text-sm text-muted-foreground sm:mr-auto sm:self-center">
+					Publishing announces this workshop by {getAnnouncementLabel()}.
+				</p>
+			{/if}
+			{#if workshop.status === "planned"}
+				<Button onclick={handlePublish} disabled={publishMutation.isPending}>
+					{#if publishMutation.isPending}
+						<LoaderCircle class="animate-spin" />
+					{:else}
+						<CircleCheckBig />
+					{/if}
+					Publish workshop
+				</Button>
+			{:else if workshop.status === "published"}
+				<Button
+					href={resolve("/dashboard/workshops/[id]/door", {
+						id: workshop.id,
+					})}
+				>
+					<DoorOpen aria-hidden="true" />
+					Door check-in
+				</Button>
+			{/if}
+			<!-- Side by side on a phone, so the sheet's footer stays short. -->
+			<div class="flex gap-2 empty:hidden sm:contents">
+				{#if canViewAttendees}
+					<Button
+						variant="outline"
+						href={resolve("/dashboard/workshops/[id]/attendees", {
+							id: workshop.id,
+						})}
+						class="flex-1 px-2 sm:flex-none sm:px-4"
+					>
+						<Users aria-hidden="true" class="hidden sm:block" />
+						{workshop.status === "published"
+							? "Manage attendees"
+							: "View attendees"}
+					</Button>
+				{/if}
+				{#if hasEditAction}
+					<Button
+						variant="outline"
+						onclick={handleEdit}
+						data-testid="edit-workshop-button"
+						class="flex-1 px-2 sm:flex-none sm:px-4"
+					>
+						<Pencil aria-hidden="true" class="hidden sm:block" />
+						Edit workshop
+					</Button>
+				{/if}
+			</div>
+		</Dialog.Footer>
+	</div>
+</WorkshopDialog>

@@ -1,5 +1,7 @@
+import "../../../app.css";
 import type { WorkshopCalendarItem } from "@dhc/api-client";
 import { expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { onHostTimeZone } from "#lib/testing/host-time-zone.js";
 import WorkshopManagementListTestWrapper from "./workshop-management-list.test-wrapper.svelte";
@@ -112,3 +114,44 @@ test("lists and manages a Workshop on the Dublin clock across the October change
 		.element(dialog.getByText(/12:30 AM–1:30 AM\s*· 2 hr/))
 		.toBeVisible();
 });
+
+for (const width of [360, 1280]) {
+	test(`the management modal fits a ${width}px screen, long registration link included`, async () => {
+		await page.viewport(width, 740);
+		try {
+			const screen = await render(WorkshopManagementListTestWrapper, {
+				workshops: [
+					workshop({
+						status: "published",
+						isPublic: true,
+						endDate: "2099-10-25T01:30:00Z",
+						startDate: "2099-10-24T23:30:00Z",
+					}),
+				],
+			});
+			await screen.getByRole("button", { name: "Manage" }).click();
+			const dialog = screen.getByRole("dialog");
+			await expect
+				.element(dialog.getByRole("link", { name: "Door check-in" }))
+				.toHaveAttribute(
+					"href",
+					"/dashboard/workshops/11111111-1111-1111-1111-111111111111/door",
+				);
+			const element = dialog.element();
+			await expect.poll(() => element.getAnimations().length).toBe(0);
+			const box = element.getBoundingClientRect();
+			for (const child of element.querySelectorAll("section, a, button, dl")) {
+				expect(child.getBoundingClientRect().right).toBeLessThanOrEqual(
+					box.right,
+				);
+			}
+			if (width < 640) {
+				expect(box.left).toBe(0);
+				expect(box.width).toBe(width);
+				expect(box.bottom).toBe(740);
+			}
+		} finally {
+			await page.viewport(1280, 900);
+		}
+	});
+}

@@ -1,10 +1,7 @@
 <script lang="ts">
 import { createMutation } from "@tanstack/svelte-query";
 import type { WorkshopAttendee, WorkshopRefund } from "@dhc/api-client";
-import {
-	workshopsRefundRegistrationMutation,
-	workshopsUpdateAttendanceMutation,
-} from "@dhc/api-client";
+import { workshopsRefundRegistrationMutation } from "@dhc/api-client";
 import {
 	TriangleAlert,
 	Check,
@@ -29,21 +26,24 @@ import {
 } from "#lib/components/ui/toggle-group/index.js";
 import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 import { Input } from "#lib/components/ui/input/index.js";
+import {
+	attendanceBadgeVariant,
+	attendanceStatusLabel,
+	formatCurrency,
+	paymentBadgeVariant,
+	paymentStatusLabel,
+	refundOf,
+} from "./attendee-status.js";
 import { refundUnavailableSentence } from "./refund-unavailable.js";
+import { createCheckIn } from "./workshop-attendance.svelte.js";
 
 interface Props {
 	attendees: WorkshopAttendee[];
 	refunds: WorkshopRefund[];
-	workshopId?: string;
+	workshopId: string;
 	onAttendanceUpdated?: () => void;
 	onRefundProcessed?: () => void;
 }
-
-type AttendedUpdate = {
-	registrationId: string;
-	attendanceStatus: "attended";
-	notes: string;
-};
 
 type AttendanceFilter = "all" | WorkshopAttendee["attendanceStatus"];
 
@@ -106,18 +106,15 @@ const someVisibleSelected = $derived(
 	selectedVisibleCount > 0 && !allVisibleSelected,
 );
 
-const markAttendedMutation = createMutation(() => ({
-	...workshopsUpdateAttendanceMutation(),
-	onSuccess: () => {
+const attendance = createCheckIn(
+	() => workshopId,
+	() => {
 		selectedAttendees = [];
 		bulkCheckInOpen = false;
 		onAttendanceUpdated?.();
 		toast.success("Attendance updated");
 	},
-	onError: (error) => {
-		toast.error(error.errors?.detail ?? "Failed to update attendance");
-	},
-}));
+);
 
 const refundMutation = createMutation(() => ({
 	...workshopsRefundRegistrationMutation(),
@@ -166,83 +163,11 @@ function clearFilters() {
 	selectedAttendees = [];
 }
 
-function getAttendanceBadgeVariant(status: string | null | undefined) {
-	if (status === "attended") return "default" as const;
-	if (status === "noShow") return "destructive" as const;
-	if (status === "excused") return "secondary" as const;
-	return "outline" as const;
-}
-
-function getAttendanceStatusLabel(status: string | null | undefined) {
-	if (status === "attended") return "Checked in";
-	if (status === "noShow") return "No show";
-	if (status === "excused") return "Excused";
-	return "Awaiting check-in";
-}
-
-function getPaymentBadgeVariant(
-	registrationStatus: string | null | undefined,
-	refund?: WorkshopRefund,
-) {
-	if (refund?.status === "failed") return "destructive" as const;
-	if (
-		refund?.status === "completed" ||
-		refund?.status === "processing" ||
-		refund?.status === "pending"
-	) {
-		return "secondary" as const;
-	}
-	if (registrationStatus === "confirmed") return "outline" as const;
-	return "secondary" as const;
-}
-
-function getPaymentStatusLabel(
-	registrationStatus: string | null | undefined,
-	refund?: WorkshopRefund,
-) {
-	if (refund?.status === "completed") {
-		return `Refunded ${formatCurrency(refund.refundAmount, "EUR")}`;
-	}
-	if (refund?.status === "processing" || refund?.status === "pending") {
-		return "Refund processing";
-	}
-	if (refund?.status === "failed") return "Refund failed";
-	if (refund?.status === "cancelled") return "Refund cancelled";
-	if (registrationStatus === "confirmed") return "Paid";
-	return "Payment pending";
-}
-
-function getRefund(attendeeId: string) {
-	return refunds.find((refund) => refund.registrationId === attendeeId);
-}
-
-function formatCurrency(amountInCents: number, currency: string | null) {
-	return new Intl.NumberFormat("en-IE", {
-		style: "currency",
-		currency: currency ?? "EUR",
-	}).format(amountInCents / 100);
-}
-
 function confirmRefund() {
-	if (!workshopId || !refundAttendee) return;
+	if (!refundAttendee) return;
 	refundMutation.mutate({
 		path: { workshopId, registrationId: refundAttendee.id },
 		body: { reason: "Requested by user" },
-	});
-}
-
-function markAttended(registrationIds: string[]) {
-	if (!workshopId || registrationIds.length === 0) return;
-
-	const updates = registrationIds.map((registrationId): AttendedUpdate => ({
-		registrationId,
-		attendanceStatus: "attended",
-		notes: "",
-	}));
-
-	markAttendedMutation.mutate({
-		path: { workshopId },
-		body: { updates },
 	});
 }
 </script>
@@ -276,7 +201,7 @@ function markAttended(registrationIds: string[]) {
 				<Input
 					id="attendee-search"
 					bind:value={search}
-					class="h-9 pl-10"
+					class="h-11 pl-10 sm:h-9"
 					placeholder="Search by name or email"
 					autocomplete="off"
 					oninput={() => (selectedAttendees = [])}
@@ -298,7 +223,7 @@ function markAttended(registrationIds: string[]) {
 				{#each attendanceFilters as filter (filter.value)}
 					<ToggleGroupItem
 						value={filter.value}
-						class="h-9 flex-none rounded-lg border-l px-3 font-medium shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-secondary data-[state=on]:bg-secondary data-[state=on]:text-secondary-foreground data-[state=on]:hover:bg-secondary/80"
+						class="h-11 flex-none sm:h-9 rounded-lg border-l px-3 font-medium shadow-none first:rounded-lg last:rounded-lg data-[variant=outline]:border-l data-[state=on]:border-secondary data-[state=on]:bg-secondary data-[state=on]:text-secondary-foreground data-[state=on]:hover:bg-secondary/80"
 					>
 						{filter.label}
 					</ToggleGroupItem>
@@ -338,22 +263,28 @@ function markAttended(registrationIds: string[]) {
 			<div
 				class="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-end"
 			>
+				<!-- A phone shows one bulk action at a time: the selection's once there is one. -->
 				<Button
 					variant="outline"
-					class="w-full sm:w-auto"
+					class={[
+						"min-h-11 w-full sm:inline-flex sm:w-auto",
+						selectedAttendees.length > 0 && "hidden",
+					]}
 					onclick={() => (bulkCheckInOpen = true)}
-					disabled={markAttendedMutation.isPending}
+					disabled={attendance.isPending}
 				>
 					<Users aria-hidden="true" />
 					Check in all visible
 				</Button>
 				<Button
-					class="w-full sm:w-auto"
-					onclick={() => markAttended([...selectedAttendees])}
-					disabled={markAttendedMutation.isPending ||
-						selectedAttendees.length === 0}
+					class={[
+						"min-h-11 w-full sm:inline-flex sm:w-auto",
+						selectedAttendees.length === 0 && "hidden",
+					]}
+					onclick={() => attendance.checkIn([...selectedAttendees])}
+					disabled={attendance.isPending || selectedAttendees.length === 0}
 				>
-					{#if markAttendedMutation.isPending}
+					{#if attendance.isPending}
 						<LoaderCircle aria-hidden="true" class="animate-spin" />
 						Updating…
 					{:else}
@@ -395,7 +326,7 @@ function markAttended(registrationIds: string[]) {
 	{:else}
 		<div class="space-y-3">
 			{#each filteredAttendees as attendee (attendee.id)}
-				{@const refund = getRefund(attendee.id)}
+				{@const refund = refundOf(refunds, attendee.id)}
 				<article
 					class={[
 						"grid gap-4 rounded-2xl border bg-card p-4 shadow-sm transition-[border-color,box-shadow] duration-200 hover:shadow-md sm:p-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(12rem,0.6fr)_auto] lg:items-center",
@@ -405,7 +336,7 @@ function markAttended(registrationIds: string[]) {
 								? "border-l-4 border-l-destructive"
 								: "border-border/80",
 					]}
-					aria-label={`${attendee.participant.displayName}, ${getAttendanceStatusLabel(attendee.attendanceStatus)}`}
+					aria-label={`${attendee.participant.displayName}, ${attendanceStatusLabel(attendee.attendanceStatus)}`}
 				>
 					<div class="flex min-w-0 items-start gap-3">
 						{#if attendee.attendanceStatus === "pending"}
@@ -466,28 +397,24 @@ function markAttended(registrationIds: string[]) {
 					</div>
 
 					<div class="flex flex-wrap items-center gap-2 lg:justify-start">
-						<Badge
-							variant={getAttendanceBadgeVariant(attendee.attendanceStatus)}
-						>
+						<Badge variant={attendanceBadgeVariant(attendee.attendanceStatus)}>
 							{#if attendee.attendanceStatus === "attended"}
 								<Check aria-hidden="true" />
 							{/if}
-							{getAttendanceStatusLabel(attendee.attendanceStatus)}
+							{attendanceStatusLabel(attendee.attendanceStatus)}
 						</Badge>
-						<Badge variant={getPaymentBadgeVariant(attendee.status, refund)}>
-							{getPaymentStatusLabel(attendee.status, refund)}
+						<Badge variant={paymentBadgeVariant(attendee.status, refund)}>
+							{paymentStatusLabel(attendee.status, refund)}
 						</Badge>
 					</div>
 
-					<div
-						class="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:justify-end"
-					>
+					<div class="flex w-full gap-2 empty:hidden sm:w-auto sm:justify-end">
 						{#if attendee.attendanceStatus !== "attended"}
 							<Button
 								variant="outline"
-								class="w-full sm:w-auto"
-								onclick={() => markAttended([attendee.id])}
-								disabled={markAttendedMutation.isPending}
+								class="min-h-11 flex-1 sm:flex-none"
+								onclick={() => attendance.checkIn([attendee.id])}
+								disabled={attendance.isPending}
 							>
 								<Check aria-hidden="true" />
 								Check in
@@ -497,7 +424,7 @@ function markAttended(registrationIds: string[]) {
 						{#if !refund}
 							<Button
 								variant="outline"
-								class="w-full sm:w-auto"
+								class="min-h-11 flex-1 sm:flex-none"
 								onclick={() => {
 									refundAttendee = attendee;
 									refundDialogOpen = true;
@@ -535,13 +462,15 @@ function markAttended(registrationIds: string[]) {
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel disabled={markAttendedMutation.isPending}>
+			<AlertDialog.Cancel disabled={attendance.isPending}>
 				Cancel
 			</AlertDialog.Cancel>
 			<AlertDialog.Action
-				disabled={markAttendedMutation.isPending}
+				disabled={attendance.isPending}
 				onclick={() =>
-					markAttended(visibleAwaitingAttendees.map((attendee) => attendee.id))}
+					attendance.checkIn(
+						visibleAwaitingAttendees.map((attendee) => attendee.id),
+					)}
 			>
 				<CheckCheck aria-hidden="true" />
 				Confirm check-in

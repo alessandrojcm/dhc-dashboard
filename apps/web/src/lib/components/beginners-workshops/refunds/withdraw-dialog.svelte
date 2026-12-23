@@ -18,7 +18,7 @@ import {
 	refundTimingHint,
 	withdrawDescription,
 } from "#lib/beginners-workshops/refunds/wording.js";
-import WorkshopDialog from "#lib/components/beginners-workshops/workshop-dialog.svelte";
+import WorkshopDialog from "#lib/components/workshop-dialog.svelte";
 import { Button } from "#lib/components/ui/button/index.js";
 import * as Dialog from "#lib/components/ui/dialog/index.js";
 import * as Field from "#lib/components/ui/field/index.js";

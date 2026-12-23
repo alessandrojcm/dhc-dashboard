@@ -35,7 +35,7 @@ import {
 	VENUE_MAX,
 } from "#lib/schemas/beginnersWorkshop.js";
 import { rescheduleWorkshop } from "./console.remote";
-import WorkshopDialog from "#lib/components/beginners-workshops/workshop-dialog.svelte";
+import WorkshopDialog from "#lib/components/workshop-dialog.svelte";
 import * as Alert from "#lib/components/ui/alert/index.js";
 
 let {

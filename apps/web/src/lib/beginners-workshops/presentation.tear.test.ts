@@ -5,7 +5,8 @@ import type {
 	BeginnersWorkshopDoorPerson,
 } from "@dhc/api-client";
 import { expect } from "vitest";
-import { visiblePeople, willNoShow } from "./door.js";
+import { type DoorFilter, visibleEntries } from "#lib/door/roster.js";
+import { doorEntries, willNoShow } from "./door.js";
 import { formatFee } from "./presentation.js";
 import { formatRefundAmount } from "./refunds/wording.js";
 import { formatDays, formatFigure } from "./report.js";
@@ -83,6 +84,15 @@ const door = (
 	finalisation: null,
 });
 
+const visible = (
+	people: BeginnersWorkshopDoorPerson[],
+	filter: DoorFilter,
+	search: string,
+) =>
+	visibleEntries(doorEntries(door(people)), filter, search).map(
+		(entry) => entry.person,
+	);
+
 propTest(
 	"the door filters split everyone into to-arrive and in, and a search ignores the filter",
 	property(
@@ -90,13 +100,13 @@ propTest(
 		gen.constantFrom("", " ", "ciara", "BYRNE", "ó s", "removed"),
 		gen.constantFrom("to_arrive" as const, "in" as const, "all" as const),
 		(people, search, filter) => {
-			const toArrive = visiblePeople(people, "to_arrive", "");
-			const inside = visiblePeople(people, "in", "");
+			const toArrive = visible(people, "to_arrive", "");
+			const inside = visible(people, "in", "");
 			expect(toArrive.length + inside.length).toBe(people.length);
-			expect(visiblePeople(people, "all", "")).toEqual(people);
+			expect(visible(people, "all", "")).toEqual(people);
 			for (const p of willNoShow(door(people))) expect(toArrive).toContain(p);
 			if (search.trim()) {
-				const found = visiblePeople(people, filter, search);
+				const found = visible(people, filter, search);
 				expect(found).toEqual(
 					// Only the person's own name, never the anonymised placeholder.
 					people.filter((p) =>

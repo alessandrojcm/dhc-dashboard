@@ -29,7 +29,7 @@ import DestinationInput from "#lib/components/destination-input.svelte";
 import OfferPronounsPicker from "#lib/components/beginners-workshops/offer-pronouns-picker.svelte";
 import type { OfferPronoun } from "#lib/beginners-workshops/offer-pronouns.js";
 import StaffPickers from "./staff-pickers.svelte";
-import WorkshopDialog from "#lib/components/beginners-workshops/workshop-dialog.svelte";
+import WorkshopDialog from "#lib/components/workshop-dialog.svelte";
 import { scheduleWorkshops } from "./workshops.remote";
 
 let {

@@ -20,7 +20,7 @@ import * as Field from "#lib/components/ui/field/index.js";
 import { Textarea } from "#lib/components/ui/textarea/index.js";
 import { cancelWorkshopSchema } from "#lib/schemas/beginnersWorkshop.js";
 import { cancelWorkshop } from "./console.remote";
-import WorkshopDialog from "#lib/components/beginners-workshops/workshop-dialog.svelte";
+import WorkshopDialog from "#lib/components/workshop-dialog.svelte";
 import * as Alert from "#lib/components/ui/alert/index.js";
 
 let {

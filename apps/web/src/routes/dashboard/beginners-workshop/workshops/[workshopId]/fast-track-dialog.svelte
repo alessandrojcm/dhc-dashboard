@@ -28,7 +28,7 @@ import { Label } from "#lib/components/ui/label/index.js";
 import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 import { fastTrackWaitlistPerson } from "./console.remote";
 import FastTrackNewPerson from "./fast-track-new-person.svelte";
-import WorkshopDialog from "#lib/components/beginners-workshops/workshop-dialog.svelte";
+import WorkshopDialog from "#lib/components/workshop-dialog.svelte";
 
 let {
 	workshop,
